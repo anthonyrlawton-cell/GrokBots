@@ -1,0 +1,66 @@
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: #12151a;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+}
+
+#stage {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+#pauseBtn,
+#startBtn,
+#menuBtns button,
+#resultBtns button {
+  position: absolute;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 6px;
+  background: #e36a2c;
+  color: #f4f1ea;
+  font: bold 18px "Trebuchet MS", sans-serif;
+  display: none;
+  z-index: 2;
+}
+
+#pauseBtn {
+  width: 44px;
+  height: 44px;
+  background: rgba(40, 46, 54, 0.92);
+  font-size: 16px;
+}
+
+#startBtn {
+  width: 180px;
+  height: 56px;
+}
+
+#menuBtns,
+#resultBtns {
+  display: none;
+}
+
+#menuBtns button,
+#resultBtns button {
+  width: 160px;
+  height: 48px;
+}
+
+#game {
+  display: block;
+  background: #1a1e24;
+  image-rendering: pixelated;
+}
