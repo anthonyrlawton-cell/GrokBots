@@ -381,7 +381,9 @@ function truckPathBlocked(game, nextTruck) {
     const c = tiles[i].c;
     const r = tiles[i].r;
     if (!inGrid(c, r)) continue;
-    if (game.lot.tiles[r][c].holdsSnow && game.lot.depth[r][c] >= CONST.DEPTH_BURIED) return true;
+    // Depth 3+ blocks the truck on its route. Side tiles can hold shoved snow,
+    // including exits, without stopping a route that started below depth 3.
+    if (isTruckRouteTile(c, r) && game.lot.tiles[r][c].holdsSnow && game.lot.depth[r][c] >= CONST.DEPTH_BURIED) return true;
   }
   return false;
 }
@@ -405,6 +407,19 @@ function aabbOverlap(a, b) {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 }
 
+function isTruckRouteTile(c, r) {
+  if (inRect(c, r, 18, 21, 16, 19)) return true;
+  if (inRect(c, r, 18, 38, 16, 17)) return true;
+  if (inRect(c, r, 36, 38, 2, 17)) return true;
+  return false;
+}
+
+function canTruckShoveTo(game, c, r) {
+  if (!inGrid(c, r)) return false;
+  if (isTruckRouteTile(c, r)) return false;
+  return canHoldSnow(game, c, r);
+}
+
 function shoveTruckSnow(game, prevOccupied) {
   const prev = {};
   for (let i = 0; i < prevOccupied.length; i++) {
@@ -416,7 +431,7 @@ function shoveTruckSnow(game, prevOccupied) {
     const c = occ[i].c;
     const r = occ[i].r;
     if (prev[c + "," + r]) continue;
-    if (!inGrid(c, r)) continue;
+    if (!inGrid(c, r) || !isTruckRouteTile(c, r)) continue;
     const tile = game.lot.tiles[r][c];
     if (!tile.holdsSnow) continue;
     const d = game.lot.depth[r][c];
@@ -426,8 +441,9 @@ function shoveTruckSnow(game, prevOccupied) {
       const leftR = r + dir.left.dy;
       const rightC = c + dir.right.dx;
       const rightR = r + dir.right.dy;
-      // Spec 5.4: immediate left relative to travel, then immediate right.
-      let moved = tryAddSnow(game, leftC, leftR) || tryAddSnow(game, rightC, rightR);
+      let moved = false;
+      if (canTruckShoveTo(game, leftC, leftR)) moved = tryAddSnow(game, leftC, leftR);
+      else if (canTruckShoveTo(game, rightC, rightR)) moved = tryAddSnow(game, rightC, rightR);
       if (moved) game.lot.depth[r][c] -= 1;
       else break;
     }
