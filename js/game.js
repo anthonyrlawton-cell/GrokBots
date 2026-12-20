@@ -405,29 +405,6 @@ function aabbOverlap(a, b) {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 }
 
-function isTruckRouteTile(c, r) {
-  if (inRect(c, r, 18, 21, 16, 19)) return true;
-  if (inRect(c, r, 18, 38, 16, 17)) return true;
-  if (inRect(c, r, 36, 38, 2, 17)) return true;
-  return false;
-}
-
-function shoveBeside(game, c, r, side) {
-  // Spec: left relative to travel, then right. Keep stepping sideways past
-  // remaining route tiles so a depth-2 path is not raised to the truck's
-  // depth-3 block. If no off-route tile can take the snow, it stays put.
-  let tc = c;
-  let tr = r;
-  for (let i = 0; i < 6; i++) {
-    if (!inGrid(tc, tr)) return false;
-    const exitTile = game.lot.tiles[tr][tc].exit;
-    if (!isTruckRouteTile(tc, tr) && !exitTile && tryAddSnow(game, tc, tr)) return true;
-    tc += side.dx;
-    tr += side.dy;
-  }
-  return false;
-}
-
 function shoveTruckSnow(game, prevOccupied) {
   const prev = {};
   for (let i = 0; i < prevOccupied.length; i++) {
@@ -449,7 +426,8 @@ function shoveTruckSnow(game, prevOccupied) {
       const leftR = r + dir.left.dy;
       const rightC = c + dir.right.dx;
       const rightR = r + dir.right.dy;
-      let moved = shoveBeside(game, leftC, leftR, dir.left) || shoveBeside(game, rightC, rightR, dir.right);
+      // Spec 5.4: immediate left relative to travel, then immediate right.
+      let moved = tryAddSnow(game, leftC, leftR) || tryAddSnow(game, rightC, rightR);
       if (moved) game.lot.depth[r][c] -= 1;
       else break;
     }
