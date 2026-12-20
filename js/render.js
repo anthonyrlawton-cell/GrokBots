@@ -258,19 +258,36 @@ function drawSnow(ctx, x, y, d, tile) {
 }
 
 function drawParkingLines(ctx) {
+  // Diagram stall lines: 2×2 tile stalls. West cols 6–15, east cols 24–33, rows 8–11.
+  // Cols 16–23 stay clear as the center aisle. Decoration only.
+  const t = CONST.TILE;
   ctx.strokeStyle = "rgba(210,214,218,0.28)";
   ctx.lineWidth = 1;
-  function stalls(c0, cols, r0, rows) {
-    const stallW = 3 * CONST.TILE;
-    const stallH = 2 * CONST.TILE;
-    for (let i = 0; i < cols; i++) {
-      for (let j = 0; j < rows; j++) {
-        ctx.strokeRect(c0 * CONST.TILE + i * stallW, r0 * CONST.TILE + j * stallH, stallW, stallH);
-      }
-    }
+  ctx.beginPath();
+  const horizontals = [
+    [6, 16, 8],
+    [6, 16, 10],
+    [6, 16, 12],
+    [24, 34, 8],
+    [24, 34, 10],
+    [24, 34, 12],
+  ];
+  for (let i = 0; i < horizontals.length; i++) {
+    const x0 = horizontals[i][0];
+    const x1 = horizontals[i][1];
+    const y = horizontals[i][2];
+    ctx.moveTo(x0 * t, y * t);
+    ctx.lineTo(x1 * t, y * t);
   }
-  stalls(6, 5, 8, 2);
-  stalls(17, 4, 8, 2);
+  for (let x = 6; x <= 16; x += 2) {
+    ctx.moveTo(x * t, 8 * t);
+    ctx.lineTo(x * t, 12 * t);
+  }
+  for (let x = 24; x <= 34; x += 2) {
+    ctx.moveTo(x * t, 8 * t);
+    ctx.lineTo(x * t, 12 * t);
+  }
+  ctx.stroke();
 }
 
 function drawZoneBorders(ctx) {
