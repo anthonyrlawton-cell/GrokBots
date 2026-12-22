@@ -41,7 +41,7 @@ This builds the static web app, copies it into `android/app/src/main/assets/www/
 
 `android/app/build/outputs/apk/debug/app-debug.apk`
 
-The APK bundles the offline web assets, splash art, and WebView shell. It does not need a network connection at runtime.
+The APK bundles the offline web assets, splash art, and WebView shell. It does not need a network connection at runtime. The WebView loads those assets through `WebViewAssetLoader` at `https://appassets.androidplatform.net/assets/www/index.html` so ES modules boot offline. The native splash dismisses on tap, when the page is ready, or after a short fallback timeout.
 
 Install on a phone with USB debugging:
 
@@ -66,4 +66,5 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 - No pesticide product recommendations or label rates
 - Turf content, diagnostic weights, and IPM notes require Anthony Lawton's review before commercial release
 - Android wrapper is a debug WebView shell for offline testing, not a Play Store release
+- The APK serves bundled files locally and does not register a service worker inside Android WebView
 - Calibration math uses the technician's measured inputs; it does not replace a current product label
