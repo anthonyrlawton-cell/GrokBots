@@ -1,32 +1,28 @@
 import { mountApp } from "./ui/app";
+import {
+  bindSplashControls,
+  dismissSplash,
+  isNativeShell,
+  notifyNativeReady,
+  registerServiceWorkerSafely,
+  scheduleSplashFallback,
+  shouldHoldSplash,
+} from "./splash";
 import "./styles.css";
 
-function dismissSplash(): void {
-  document.getElementById("splash")?.remove();
+bindSplashControls();
+scheduleSplashFallback();
+
+try {
+  const root = document.getElementById("app");
+  if (root) mountApp(root);
+} catch (error) {
+  console.error("GrassYogi failed to mount", error);
 }
 
-const splash = document.getElementById("splash");
-const holdSplash = new URLSearchParams(location.search).get("splash") === "hold";
-splash?.addEventListener("click", dismissSplash);
-splash?.addEventListener("keydown", (event) => {
-  if (event.key === "Enter" || event.key === " ") {
-    event.preventDefault();
-    dismissSplash();
-  }
-});
-
-mountApp(document.getElementById("app")!);
-
-if (!holdSplash) {
+if (isNativeShell() || !shouldHoldSplash()) {
   dismissSplash();
 }
 
-function registerServiceWorker(): void {
-  if (!("serviceWorker" in navigator) || location.protocol === "file:") return;
-  navigator.serviceWorker.register("./sw.js").catch(() => {
-    /* bundled assets still run if registration is unavailable */
-  });
-}
-
-if (document.readyState === "complete") registerServiceWorker();
-else window.addEventListener("load", registerServiceWorker);
+notifyNativeReady();
+registerServiceWorkerSafely();
