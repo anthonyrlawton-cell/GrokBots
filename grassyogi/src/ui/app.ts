@@ -168,7 +168,7 @@ function citations(ids: readonly string[]): string {
     .map((id) => {
       const s = SOURCE_BY_ID[id];
       if (!s) return `<li>${id}</li>`;
-      return `<li><strong>${s.id}</strong> — ${escapeHtml(s.institution)}: ${escapeHtml(s.title)}<br><span class="muted">${escapeHtml(s.url)}</span> <span class="muted">(Opens online)</span></li>`;
+      return `<li class="cite-item"><strong>${s.id}</strong> — ${escapeHtml(s.institution)}: ${escapeHtml(s.title)}<a class="cite-link" href="${escapeHtml(s.url)}">${escapeHtml(s.url)}</a><span class="muted">(Opens online)</span></li>`;
     })
     .join("");
 }
@@ -186,7 +186,7 @@ function footer(): string {
     <p>New England Cool-Season Turf · Verified Extension Sources</p>
     <p>All diagrams labeled “Diagram (not a photo)” · Review required</p>
     <p>${escapeHtml(REVIEW_NOTICE)}</p>
-    <p><a href="#/about">About / Reference</a></p>
+    <p><a class="text-link" href="#/about">About / Reference</a></p>
   </footer>`;
 }
 
@@ -370,12 +370,12 @@ function entryView(id: string): string {
       <p><strong>Season &amp; conditions:</strong> ${escapeHtml(e.seasonAndConditions)}</p>
       <p><strong>Distinguishing signs</strong></p><ul>${e.distinguishingSigns.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul>
       <p><strong>Damage pattern:</strong> ${escapeHtml(e.damagePattern)}</p>
-      <p><strong>Lookalikes</strong></p><ul>${e.lookalikes.map((l) => `<li>${l.entryId ? `<a href="#/entry/${l.entryId}">${escapeHtml(l.name)}</a>` : escapeHtml(l.name)} — ${escapeHtml(l.howToTellApart)}</li>`).join("")}</ul>
+      <p><strong>Lookalikes</strong></p><ul class="link-list">${e.lookalikes.map((l) => `<li>${l.entryId ? `<a class="text-link" href="#/entry/${l.entryId}">${escapeHtml(l.name)}</a>` : escapeHtml(l.name)} — ${escapeHtml(l.howToTellApart)}</li>`).join("")}</ul>
       <p><strong>Verification steps</strong></p><ul>${e.verificationSteps.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul>
       <p><strong>IPM / nonchemical next steps</strong></p><ul>${e.ipmNextSteps.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul>
       ${e.labNote ? `<p><strong>Lab note:</strong> ${escapeHtml(e.labNote)}</p>` : ""}
     </div>
-    <div class="card"><strong>Citations</strong><ul>${citations(e.sourceIds)}</ul></div>
+    <div class="card"><strong>Citations</strong><ul class="cite-list">${citations(e.sourceIds)}</ul></div>
     ${footer()}`;
 }
 
@@ -384,7 +384,7 @@ function checksView(id?: string): string {
     const c = FIELD_CHECK_BY_ID[id];
     return `<div class="subhead"><button class="btn" data-go="#/checks">Back</button><h2>${escapeHtml(c.name)}</h2></div>
       <div class="card"><p>${escapeHtml(c.summary)}</p><ol>${c.steps.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ol></div>
-      <div class="card"><strong>Citations</strong><ul>${citations(c.sourceIds)}</ul></div>${footer()}`;
+      <div class="card"><strong>Citations</strong><ul class="cite-list">${citations(c.sourceIds)}</ul></div>${footer()}`;
   }
   return `<div class="subhead"><button class="btn" data-go="#/">Back</button><h2>Common Field Checks</h2></div>
     <div class="list">${FIELD_CHECKS.map((c) => `<a class="list-row card-link" href="#/checks/${c.id}"><strong>${escapeHtml(c.name)}</strong><div class="muted">${escapeHtml(c.summary)}</div></a>`).join("")}</div>
@@ -479,8 +479,9 @@ function liquidView(): string {
       </div>
     </div>
     <div id="liquid-outputs">${liquidOutputs()}</div>
-    <p class="muted">Need a refresher? <a href="#/calibration/checks">Open Plain-Water Guide</a></p>
-    <div class="card"><strong>Citations</strong><ul>${citations(CALIBRATION_LIQUID_SOURCES)}</ul></div>
+    <p class="muted">Need a refresher?</p>
+    <p><a class="btn card-link" href="#/calibration/checks">Open Plain-Water Guide</a></p>
+    <div class="card"><strong>Citations</strong><ul class="cite-list">${citations(CALIBRATION_LIQUID_SOURCES)}</ul></div>
     ${footer()}`;
 }
 
@@ -525,7 +526,7 @@ function granularView(): string {
       <div class="field"><label for="g-bag">Bag weight (lb, optional)</label><input id="g-bag" data-granular="bagWeight" inputmode="decimal" value="${escapeHtml(state.granular.bagWeight)}" /></div>
     </div>
     ${granularOutputs()}
-    <div class="card"><strong>Citations</strong><ul>${citations(CALIBRATION_GRANULAR_SOURCES)}</ul></div>
+    <div class="card"><strong>Citations</strong><ul class="cite-list">${citations(CALIBRATION_GRANULAR_SOURCES)}</ul></div>
     ${footer()}`;
 }
 
@@ -611,7 +612,7 @@ function calChecksView(): string {
       <li>Run the spreader at normal speed over a known test area into catch pans, or weigh the hopper before and after.</li>
       <li>Enter weight into Granular Calibration.</li>
     </ol></div>
-    <div class="card"><strong>Citations</strong><ul>${citations([...CALIBRATION_LIQUID_SOURCES, ...CALIBRATION_GRANULAR_SOURCES])}</ul></div>
+    <div class="card"><strong>Citations</strong><ul class="cite-list">${citations([...CALIBRATION_LIQUID_SOURCES, ...CALIBRATION_GRANULAR_SOURCES])}</ul></div>
     ${footer()}`;
 }
 
@@ -620,7 +621,7 @@ function aboutView(): string {
     <div class="card"><p><strong>${APP_NAME}</strong> — ${APP_TAGLINE}</p>
     <p>Offline field screening for New England cool-season turf. GrassYogi never fabricates diagnoses, confidence percentages, pesticide product rates, or state regulations.</p>
     <p>${escapeHtml(REVIEW_NOTICE)}</p></div>
-    <div class="card"><strong>Diagnostic labs</strong><ul>${citations(LAB_SOURCES)}</ul></div>
+    <div class="card"><strong>Diagnostic labs</strong><ul class="cite-list">${citations(LAB_SOURCES)}</ul></div>
     ${footer()}`;
 }
 

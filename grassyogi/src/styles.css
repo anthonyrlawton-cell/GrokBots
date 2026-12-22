@@ -59,14 +59,24 @@ html, body {
   font-size: 15px;
   line-height: 1.45;
 }
-button, input, select, textarea, a.btn, .chip, .tab, .nav-btn, .icon-btn, .card-link, .step-btn {
+button, input, select, textarea, a, .chip, .tab, .nav-btn, .icon-btn, .card-link, .step-btn {
   font: inherit;
 }
-button, .btn, .chip, .tab, .nav-btn, .icon-btn, .card-link, .step-btn, .list-row, .theme-toggle {
+button, .btn, .chip, .tab, .nav-btn, .icon-btn, .card-link, .step-btn, .list-row, .theme-toggle,
+a, input, select, textarea, [role="button"] {
   min-width: var(--touch);
   min-height: var(--touch);
 }
-a { color: var(--brand-primary); }
+a {
+  color: var(--brand-primary);
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 8px 4px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
 img, svg { max-width: 100%; height: auto; }
 
 .app-shell {
@@ -156,6 +166,7 @@ img, svg { max-width: 100%; height: auto; }
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  width: 100%;
   min-height: 88px;
   padding: 12px;
   border: 2px solid var(--border-strong);
@@ -209,6 +220,30 @@ img, svg { max-width: 100%; height: auto; }
   border-radius: var(--radius);
   padding: 12px;
   margin: 0 0 12px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.card *, .banner *, .result-card *, .notice *, .footer * {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.cite-list, .link-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  padding-left: 18px;
+  margin: 8px 0 0;
+}
+.cite-item, .link-list li {
+  min-width: 0;
+}
+.cite-link, .text-link {
+  display: flex;
+  width: 100%;
+  margin-top: 8px;
 }
 .banner.disclaimer { background: var(--bg-surface-alt); }
 .banner.warn, .callout.warn { background: var(--status-warn-bg); color: var(--status-warn); border-color: var(--status-warn); }
@@ -250,11 +285,12 @@ img, svg { max-width: 100%; height: auto; }
   color: var(--text-secondary);
   font-size: 13px;
 }
-.footer a, .card a, .result-card a {
-  display: inline-flex;
+.footer a, .card a, .result-card a, .banner a {
+  display: flex;
   align-items: center;
   min-height: var(--touch);
   min-width: var(--touch);
+  width: 100%;
   padding: 8px 4px;
 }
 .list { display: flex; flex-direction: column; gap: var(--gap); }

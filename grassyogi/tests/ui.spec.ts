@@ -15,20 +15,46 @@ test.describe("GrassYogi phone UI", () => {
     await expect(page.getByRole("link", { name: /Tug Test/i })).toBeVisible();
   });
 
-  test("AC-25 zero horizontal overflow and 48px touch targets at 360x800", async ({ page }) => {
-    await page.goto("/");
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    expect(overflow).toBeLessThanOrEqual(0);
-    const tooSmall = await page.evaluate(() => {
-      const nodes = [...document.querySelectorAll("button, a.card-link, a.chip, .theme-toggle, .nav-btn, .icon-btn")];
-      return nodes
+  async function assertPhoneLayout(page: import("@playwright/test").Page) {
+    const report = await page.evaluate(() => {
+      const vw = window.innerWidth;
+      const overflow = document.documentElement.scrollWidth - vw;
+      const cards = [...document.querySelectorAll(".card")].map((card) => {
+        const rect = card.getBoundingClientRect();
+        return {
+          overflow: card.scrollWidth - card.clientWidth,
+          right: rect.right,
+          left: rect.left,
+        };
+      });
+      const nodes = [...document.querySelectorAll("a, button, input, select, textarea, [role='button']")];
+      const tooSmall = nodes
         .map((el) => {
           const r = el.getBoundingClientRect();
-          return { text: (el.textContent || "").trim().slice(0, 40), w: r.width, h: r.height };
+          return { text: (el.textContent || el.getAttribute("aria-label") || "").trim().slice(0, 60), w: r.width, h: r.height };
         })
         .filter((x) => x.w > 0 && x.h > 0 && (x.w < 48 || x.h < 48));
+      return { overflow, cards, tooSmall, vw };
     });
-    expect(tooSmall).toEqual([]);
+    expect(report.overflow).toBeLessThanOrEqual(0);
+    expect(report.tooSmall).toEqual([]);
+    for (const card of report.cards) {
+      expect(card.overflow).toBeLessThanOrEqual(0);
+      expect(card.left).toBeGreaterThanOrEqual(0);
+      expect(card.right).toBeLessThanOrEqual(report.vw);
+    }
+  }
+
+  test("AC-25 zero horizontal overflow and 48px touch targets at 360x800", async ({ page }) => {
+    await page.goto("/");
+    await assertPhoneLayout(page);
+  });
+
+  test("AC-25 layout and touch targets on calibration, entry, and about", async ({ page }) => {
+    for (const path of ["/#/calibration/liquid", "/#/entry/DIS-01", "/#/about"]) {
+      await page.goto(path);
+      await assertPhoneLayout(page);
+    }
   });
 
   test("AC-09 calibration live inputs start blank", async ({ page }) => {
