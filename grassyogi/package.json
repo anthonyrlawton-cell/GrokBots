@@ -1,0 +1,26 @@
+{
+  "name": "grassyogi",
+  "private": true,
+  "version": "1.0.0",
+  "description": "GrassYogi — Know thy turf. Offline-first Android PWA for New England cool-season turf.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && node scripts/copy-public-root.mjs && node scripts/generate-sw.mjs",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "test:unit": "vitest run",
+    "test:ui": "playwright test",
+    "test": "vitest run && playwright test",
+    "icons": "python3 scripts/generate-icons.py",
+    "android:sync": "npm run build && node scripts/copy-android-assets.mjs",
+    "android:apk": "npm run android:sync && cd android && ./gradlew assembleDebug"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.1",
+    "@types/node": "^26.6.12",
+    "jsdom": "^25.0.1",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.6",
+    "vitest": "^2.1.8"
+  }
+}

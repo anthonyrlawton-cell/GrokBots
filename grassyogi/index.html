@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#14532D" />
+    <meta name="description" content="GrassYogi — Know thy turf. Offline field screening for New England cool-season turf." />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+    <link rel="preload" as="image" href="./branding/splash-grasshopper-yogi.png" />
+    <title>GrassYogi — Know thy turf.</title>
+    <style>
+      #splash{position:fixed;inset:0;z-index:9999;background:#0b1a10;overflow:hidden}
+      #splash img{width:100%;height:100%;object-fit:cover;object-position:center bottom;display:block}
+      #splash .splash-copy{position:absolute;top:9%;left:16px;right:16px;text-align:center;color:#f4f6f1;pointer-events:none}
+      #splash .splash-wordmark{margin:0;font:700 36px/1.1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;letter-spacing:.01em}
+      #splash .splash-tagline{margin:8px 0 0;font:500 16px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+    </style>
+  </head>
+  <body>
+    <div id="splash" role="button" tabindex="0" aria-label="GrassYogi splash. Tap to continue.">
+      <img src="./branding/splash-grasshopper-yogi.png" alt="" />
+      <div class="splash-copy">
+        <p class="splash-wordmark">GrassYogi</p>
+        <p class="splash-tagline">Know thy turf.</p>
+      </div>
+    </div>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
