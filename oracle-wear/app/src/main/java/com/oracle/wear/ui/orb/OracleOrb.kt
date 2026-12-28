@@ -137,6 +137,16 @@ private fun OracleOrbCanvas(
             OraclePhase.LISTENING -> {
                 val amp = model.micRms.coerceIn(0f, 1f)
                 val ringBoost = if (amp < 0.04f) 0f else amp
+                val ringColor = if (model.listenWarn) OracleColors.AccentWarn else OracleColors.AccentListening
+                drawArc(
+                    color = ringColor,
+                    startAngle = -90f,
+                    sweepAngle = 360f * model.listenProgress.coerceIn(0f, 1f),
+                    useCenter = false,
+                    topLeft = Offset(cx - core * 1.35f, cy - core * 1.35f),
+                    size = Size(core * 2.7f, core * 2.7f),
+                    style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+                )
                 drawCircle(
                     OracleColors.AccentListening.copy(alpha = 0.18f + ringBoost * 0.25f),
                     radius = core * (1.15f + ringBoost * 0.35f),

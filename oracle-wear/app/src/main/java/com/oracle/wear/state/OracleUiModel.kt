@@ -54,7 +54,14 @@ data class OracleUiModel(
     val reconnectAttempt: Int = 0,
     val activeRequestId: String? = null,
     val sendUtteranceCount: Int = 0,
-    val staleResponsesDropped: Int = 0
+    val staleResponsesDropped: Int = 0,
+    val listenFrames: Int = 0,
+    val listenProgress: Float = 0f,
+    val listenWarn: Boolean = false,
+    val listenCountdownSec: Int? = null,
+    val requiresBridgeCta: Boolean = false,
+    val readyCue: String? = null,
+    val fixtureScenarioId: String? = null
 ) {
     val pillLabel: String
         get() = when (phase) {
@@ -77,6 +84,7 @@ data class OracleUiModel(
             OraclePhase.SPEAKING -> "Stop Speech"
             OraclePhase.ERROR -> when {
                 !paired -> "Pair Bridge"
+                requiresBridgeCta -> "Bridge"
                 connectionLabel != "Connected" && !reconnectedWhileError -> "Connect"
                 retryGoesToListening -> "Tap to Talk"
                 lastUtteranceAvailable && (connectionLabel == "Connected" || reconnectedWhileError) -> "Retry"

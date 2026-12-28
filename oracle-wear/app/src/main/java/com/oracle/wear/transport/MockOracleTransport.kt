@@ -1,6 +1,9 @@
 package com.oracle.wear.transport
 
 import com.oracle.wear.audio.PcmAudio
+import com.oracle.wear.bridge.SyntheticAudio
+import com.oracle.wear.bridge.UtteranceGuard
+import com.oracle.wear.bridge.WavCodec
 import com.oracle.wear.config.OracleConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -152,7 +155,7 @@ class MockOracleTransport(
             TransportEvent.ResponseReady(
                 requestId = requestId,
                 responseText = OracleConfig.MOCK_RESPONSE,
-                audioPayload = PcmAudio.sineTone(),
+                audioPayload = WavCodec.encodeUtteranceWav(PcmAudio.sineTone()),
                 latencyMs = OracleConfig.MOCK_03_THINKING_HOLD_MS
             )
         )
@@ -179,7 +182,7 @@ class MockOracleTransport(
             MockScenario.EMPTY_SPEECH -> {
                 // Empty speech is rejected locally by the client before sendUtterance.
                 // If a silent payload still arrives, fail closed without inventing a reply.
-                if (PcmAudio.isEmptyOrSilent(audioPcm16k)) {
+                if (UtteranceGuard.isRejected(audioPcm16k) || PcmAudio.isEmptyOrSilent(audioPcm16k)) {
                     emitFailed(requestId, FailureCode.EMPTY_INPUT, OracleConfig.COPY_EMPTY)
                 } else {
                     respondAfter(requestId, OracleConfig.MOCK_01_LATENCY_MS)
@@ -204,8 +207,14 @@ class MockOracleTransport(
             TransportEvent.ResponseReady(
                 requestId = requestId,
                 responseText = OracleConfig.MOCK_RESPONSE,
-                audioPayload = PcmAudio.sineTone(),
-                latencyMs = latencyMs
+                audioPayload = WavCodec.encodeUtteranceWav(
+                    SyntheticAudio.sinePcm(
+                        durationMs = OracleConfig.MOCK_SPEECH_DURATION_MS,
+                        sampleRateHz = OracleConfig.MIC_SAMPLE_RATE_HZ
+                    )
+                ),
+                latencyMs = latencyMs,
+                speechId = "mock-speech"
             )
         )
         debugEvents += "response:$requestId latencyMs=$latencyMs"
@@ -232,7 +241,7 @@ class MockOracleTransport(
     }
 
     private suspend fun emitPartialAndThinking(requestId: String) {
-        _events.emit(TransportEvent.PartialTranscript(requestId, OracleConfig.MOCK_TRANSCRIPT))
+        // Milestone 2A: no fake partial transcripts. Thinking is informational only.
         _events.emit(TransportEvent.Thinking(requestId))
     }
 

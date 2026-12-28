@@ -13,6 +13,8 @@ class FakeMicCapture(
 ) : MicCapture {
     private val _rms = MutableStateFlow(0f)
     override val rms: StateFlow<Float> = _rms
+    private val _capturedFrames = MutableStateFlow(0)
+    override val capturedFrames: StateFlow<Int> = _capturedFrames
     override var isCapturing: Boolean = false
         private set
     var startCount = 0
@@ -22,6 +24,7 @@ class FakeMicCapture(
     override suspend fun start() {
         startCount++
         isCapturing = true
+        _capturedFrames.value = payload.size / 2
         _rms.value = if (payload.isEmpty()) 0f else PcmAudio.rms(payload)
     }
 
@@ -36,6 +39,7 @@ class FakeMicCapture(
         abortCount++
         isCapturing = false
         _rms.value = 0f
+        _capturedFrames.value = 0
     }
 
     fun setLevel(value: Float) {
@@ -50,12 +54,22 @@ class FakeSpeechPlayer(
     override val envelope: StateFlow<Float> = _envelope
     override var isPlaying: Boolean = false
         private set
+    override var lastPlaybackPath: String = "fake"
+        private set
     var playCount = 0
     var stopCount = 0
     var lastStopAtMs: Long = 0L
     var lastPlayAtMs: Long = 0L
+    var lastPayloadSize: Int = 0
+    var mutedFlag: Boolean = false
 
-    override suspend fun play(pcm16le: ByteArray) {
+    override fun setMuted(muted: Boolean) {
+        mutedFlag = muted
+        if (muted && isPlaying) stop()
+    }
+
+    override suspend fun play(audioBytes: ByteArray) {
+        lastPayloadSize = audioBytes.size
         playCount++
         isPlaying = true
         lastPlayAtMs = System.currentTimeMillis()

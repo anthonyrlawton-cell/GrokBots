@@ -1,5 +1,6 @@
 package com.oracle.wear.state
 
+import com.oracle.wear.bridge.BridgeLimits
 import com.oracle.wear.config.OracleConfig
 import java.util.ArrayDeque
 import java.util.UUID
@@ -15,6 +16,7 @@ class RequestTracker(
 
     fun mint(): String {
         val id = UUID.randomUUID().toString()
+        require(BridgeLimits.isValidRequestId(id)) { "minted requestId failed format check" }
         activeRequestId = id
         return id
     }
