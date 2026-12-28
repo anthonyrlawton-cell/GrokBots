@@ -189,4 +189,58 @@ test.describe("GrassYogi phone UI", () => {
     await expect(page.locator("#splash")).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "GrassYogi" })).toBeVisible();
   });
+
+  test("splash auto-dismisses into Home without a tap", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("#splash")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "GrassYogi" })).toBeVisible();
+  });
+
+  test("splash fallback timeout dismisses even if hold is requested", async ({ page }) => {
+    await page.goto("/?splash=hold");
+    await expect(page.locator("#splash")).toBeVisible();
+    await expect(page.locator("#splash")).toHaveCount(0, { timeout: 5000 });
+    await expect(page.getByRole("heading", { name: "GrassYogi" })).toBeVisible();
+  });
+
+  test("app boots when navigator.serviceWorker is missing", async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(Navigator.prototype, "serviceWorker", {
+        configurable: true,
+        get() {
+          return undefined;
+        },
+      });
+    });
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "GrassYogi" })).toBeVisible();
+    await expect(page.getByPlaceholder(/Search diseases/i)).toBeVisible();
+  });
+
+  test("app boots when service worker registration throws", async ({ page }) => {
+    await page.addInitScript(() => {
+      const original = navigator.serviceWorker;
+      if (!original) return;
+      Object.defineProperty(navigator, "serviceWorker", {
+        configurable: true,
+        value: {
+          register() {
+            throw new Error("service worker blocked in WebView");
+          },
+          getRegistration: original.getRegistration?.bind(original),
+          getRegistrations: original.getRegistrations?.bind(original),
+        },
+      });
+    });
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "GrassYogi" })).toBeVisible();
+  });
+
+  test("native Android shell suppresses the web splash to avoid double-splash flicker", async ({ page }) => {
+    await page.goto("/?native=1");
+    await expect(page.locator("html")).toHaveAttribute("data-native-shell", "1");
+    await expect(page.locator("#splash")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "GrassYogi" })).toBeVisible();
+  });
 });
+
