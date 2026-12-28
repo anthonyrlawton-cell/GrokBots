@@ -1,0 +1,28 @@
+# Local model cache (never commit the 40 MB Vosk archive or unpacked weights)
+models/vosk-model-*/
+models/*.zip
+models/*.tar.gz
+
+# Generated benchmark audio and caches
+datasets/**/*.wav
+datasets/**/*.WAV
+assets/*.wav
+reports/*.json
+reports/*.md
+!reports/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# Native / editor
+*.dll
+*.so
+*.dylib
+.idea/
+.vscode/
+*.log
