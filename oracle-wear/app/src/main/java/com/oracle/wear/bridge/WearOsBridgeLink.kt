@@ -30,26 +30,24 @@ class WearOsBridgeLink(
             val current = listener ?: return
             channelClient.getInputStream(channel).addOnSuccessListener { input ->
                 Thread {
+                    val payloadCap = if (channel.path.startsWith(BridgeLimits.PATH_REPLY_PREFIX)) {
+                        BridgeLimits.MAX_REPLY_BYTES
+                    } else {
+                        BridgeLimits.MAX_UTTERANCE_BYTES
+                    }
                     try {
-                        val cap = if (channel.path.startsWith(BridgeLimits.PATH_REPLY_PREFIX)) {
-                            BridgeLimits.MAX_REPLY_BYTES + BridgeLimits.CHANNEL_METADATA_MAX_BYTES + 4
-                        } else {
-                            BridgeLimits.MAX_UTTERANCE_BYTES + BridgeLimits.CHANNEL_METADATA_MAX_BYTES + 4
-                        }
-                        val payloadCap = if (channel.path.startsWith(BridgeLimits.PATH_REPLY_PREFIX)) {
-                            BridgeLimits.MAX_REPLY_BYTES
-                        } else {
-                            BridgeLimits.MAX_UTTERANCE_BYTES
-                        }
+                        val cap = payloadCap + BridgeLimits.CHANNEL_METADATA_MAX_BYTES + 4
                         val framed = ChannelFraming.readFramed(input, payloadCap)
                         val encoded = ChannelFraming.encode(framed.metadata, framed.payload)
                         if (encoded.size > cap) {
                             channelClient.close(channel)
+                            current.onChannel(channel.nodeId, channel.path, ByteArray(cap + 1))
                             return@Thread
                         }
                         current.onChannel(channel.nodeId, channel.path, encoded)
                     } catch (_: ChannelCapExceeded) {
                         channelClient.close(channel)
+                        current.onChannel(channel.nodeId, channel.path, ByteArray(payloadCap + 1))
                     } catch (_: Throwable) {
                         channelClient.close(channel)
                     } finally {

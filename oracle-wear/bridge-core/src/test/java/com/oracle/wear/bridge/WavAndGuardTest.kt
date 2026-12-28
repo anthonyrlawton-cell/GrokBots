@@ -30,6 +30,15 @@ class WavAndGuardTest {
     }
 
     @Test
+    fun zeroLengthChunkAdvancesToChunkData() {
+        val wav = WavCodec.encodeReplyWav(SyntheticAudio.sinePcm(80, 24_000), 24_000)
+        val withEmpty = WavCodec.withExtraChunk(wav, "JUNK", ByteArray(0))
+        val parsed = WavCodec.parseReply(withEmpty) as WavParseResult.Ok
+        assertEquals(24_000, parsed.format.sampleRateHz)
+        assertTrue(parsed.format.dataOffset > 44)
+    }
+
+    @Test
     fun replyParserAccepts16kAnd24kAndRejectsBadFormats() {
         assertTrue(WavCodec.parseReply(SyntheticAudio.replyWav24k()) is WavParseResult.Ok)
         assertTrue(WavCodec.parseReply(SyntheticAudio.replyWav16k()) is WavParseResult.Ok)

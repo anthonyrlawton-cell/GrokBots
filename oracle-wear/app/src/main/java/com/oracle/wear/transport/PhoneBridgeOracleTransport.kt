@@ -85,6 +85,8 @@ class PhoneBridgeOracleTransport(
     @Volatile
     var lastConnectError: FailureCode? = null
         private set
+    override val lastConnectFailure: FailureCode?
+        get() = lastConnectError
 
     private var helloWaiter: CompletableDeferred<BridgeEnvelope>? = null
     private var activeRequestId: String? = null
@@ -183,7 +185,12 @@ class PhoneBridgeOracleTransport(
             }
             _connectionState.value = TransportConnectionState.DISCONNECTED
             debugLog += "hello_rejected:$code"
-            return Result.failure(IllegalStateException(code ?: "hello failed"))
+            val copy = if (lastConnectError == FailureCode.PROTOCOL_MISMATCH) {
+                OracleConfig.COPY_BRIDGE_VERSION
+            } else {
+                OracleConfig.COPY_UNAUTHORIZED_PHONE
+            }
+            return Result.failure(IllegalStateException(copy))
         }
         sessionHandle = ack.sessionHandle
         currentEpoch = ack.extras.str("epoch")
@@ -331,7 +338,7 @@ class PhoneBridgeOracleTransport(
             if (path == BridgeLimits.PATH_HELLO) {
                 helloWaiter?.complete(envelope)
             } else {
-                lastConnectError = FailureCode.PROTOCOL_MISMATCH
+                surfaceProtocolMismatch()
             }
             return
         }
@@ -487,6 +494,9 @@ class PhoneBridgeOracleTransport(
         )
         if (!check.accepted) {
             debugLog += check.logName ?: "reply_rejected"
+            if (check.reason == EnvelopeRejectReason.PROTOCOL_MISMATCH) {
+                surfaceProtocolMismatch()
+            }
             if (check.reason == EnvelopeRejectReason.STALE_REQUEST) {
                 staleDropped.incrementAndGet()
             }
@@ -510,10 +520,8 @@ class PhoneBridgeOracleTransport(
             is WavParseResult.Ok -> {
                 val declared = meta.payloadFormat
                 val expected = parsed.format.payloadFormat
-                if (declared != null && declared != expected &&
-                    declared != BridgeLimits.FORMAT_REPLY_24K &&
-                    declared != BridgeLimits.FORMAT_REPLY_16K
-                ) {
+                if (declared != expected) {
+                    debugLog += "payload_format_mismatch"
                     finishSpeakWithoutAudio(pathRequestId, OracleConfig.COPY_VOICE_UNAVAILABLE)
                     return
                 }
@@ -604,6 +612,31 @@ class PhoneBridgeOracleTransport(
                 finishSpeakWithoutAudio(requestId, OracleConfig.COPY_VOICE_TIMEOUT)
                 cancel(requestId)
             }
+        }
+    }
+
+    private suspend fun surfaceProtocolMismatch() {
+        lastConnectError = FailureCode.PROTOCOL_MISMATCH
+        cancelTimers()
+        sessionHandle = null
+        val id = activeRequestId
+        if (id != null) {
+            terminal += id
+            activeRequestId = null
+            emitFailed(id, FailureCode.PROTOCOL_MISMATCH, OracleConfig.COPY_BRIDGE_VERSION)
+        } else {
+            _events.emit(
+                TransportEvent.RequestFailed(
+                    requestId = "protocol-mismatch",
+                    code = FailureCode.PROTOCOL_MISMATCH,
+                    userMessage = OracleConfig.COPY_BRIDGE_VERSION
+                )
+            )
+        }
+        _connectionState.value = if (_pairingInfo.value == null) {
+            TransportConnectionState.UNPAIRED
+        } else {
+            TransportConnectionState.DISCONNECTED
         }
     }
 

@@ -101,6 +101,8 @@ interface OracleTransport {
     val isSimulated: Boolean
     val handlesOwnTimeouts: Boolean
         get() = false
+    val lastConnectFailure: FailureCode?
+        get() = null
 
     suspend fun pair(): Result<PairingInfo>
     suspend fun unpair(): Result<Unit>

@@ -146,6 +146,8 @@ class AndroidSpeechPlayer : SpeechPlayer {
         this.muted = muted
         if (muted) {
             track?.setVolume(0f)
+        } else {
+            track?.setVolume(1f)
         }
     }
 

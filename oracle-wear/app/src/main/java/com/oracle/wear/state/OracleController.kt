@@ -380,6 +380,22 @@ class OracleController(
     }
 
     private suspend fun onConnectFailedLocked(userInitiated: Boolean) {
+        val mapped = connectFailureCopy()
+        if (mapped != null) {
+            reconnectJob?.cancel()
+            haptics.play(HapticCue.ERROR)
+            _ui.update { it.copy(autoReconnectPaused = true) }
+            enterErrorLocked(mapped, "Tap Connect to try again", retryListening = false)
+            _ui.update {
+                it.copy(
+                    retryGoesToListening = false,
+                    lastUtteranceAvailable = false,
+                    inlineText = mapped,
+                    liveAnnouncement = mapped
+                )
+            }
+            return
+        }
         if (userInitiated) {
             haptics.play(HapticCue.ERROR)
             enterErrorLocked("Connection failed", "Tap Connect to try again", retryListening = false)
@@ -388,6 +404,12 @@ class OracleController(
             enterDisconnected(announce = true)
             scheduleReconnect(reset = false)
         }
+    }
+
+    private fun connectFailureCopy(): String? = when (transport.lastConnectFailure) {
+        FailureCode.PROTOCOL_MISMATCH -> OracleConfig.COPY_BRIDGE_VERSION
+        FailureCode.UNAUTHORIZED_NODE -> OracleConfig.COPY_UNAUTHORIZED_PHONE
+        else -> null
     }
 
     private suspend fun cancelConnectingLocked() {
@@ -479,7 +501,7 @@ class OracleController(
         }
         val sendResult = transport.sendUtterance(requestId, pcm)
         if (sendResult.isFailure) {
-            failActiveLocked(requestId, OracleConfig.COPY_CONNECTION_LOST, OracleConfig.COPY_NOT_RESENT)
+            failSendLocked(requestId, sendResult)
             return
         }
         if (!transport.handlesOwnTimeouts) {
@@ -560,11 +582,23 @@ class OracleController(
         }
         val sendResult = transport.sendUtterance(requestId, pcm)
         if (sendResult.isFailure) {
-            failActiveLocked(requestId, OracleConfig.COPY_CONNECTION_LOST, OracleConfig.COPY_NOT_RESENT)
+            failSendLocked(requestId, sendResult)
             return
         }
         if (!transport.handlesOwnTimeouts) {
             armRequestTimeout(requestId)
+        }
+    }
+
+    private suspend fun failSendLocked(requestId: String, sendResult: Result<Unit>) {
+        val message = sendResult.exceptionOrNull()?.message.orEmpty()
+        val invalid = message.isNotBlank() &&
+            message != "not connected" &&
+            !message.contains("unpaired", ignoreCase = true)
+        if (invalid) {
+            failActiveLocked(requestId, OracleConfig.COPY_INVALID_INPUT, OracleConfig.COPY_NOT_RESENT)
+        } else {
+            failActiveLocked(requestId, OracleConfig.COPY_CONNECTION_LOST, OracleConfig.COPY_NOT_RESENT)
         }
     }
 
@@ -593,6 +627,12 @@ class OracleController(
                 is TransportEvent.Thinking -> event.requestId
                 is TransportEvent.ResponseReady -> event.requestId
                 is TransportEvent.RequestFailed -> event.requestId
+            }
+            if (event is TransportEvent.RequestFailed &&
+                (event.code == FailureCode.PROTOCOL_MISMATCH || event.code == FailureCode.UNAUTHORIZED_NODE)
+            ) {
+                applyBridgeAuthFailureLocked(event)
+                return
             }
             if (tracker.shouldDiscard(id)) {
                 if (event is TransportEvent.ResponseReady || event is TransportEvent.RequestFailed) {
@@ -792,6 +832,25 @@ class OracleController(
         if (unpaired) {
             pairingStore.clear()
             _ui.update { it.copy(paired = false, pairingInfo = null) }
+        }
+    }
+
+    private suspend fun applyBridgeAuthFailureLocked(event: TransportEvent.RequestFailed) {
+        reconnectJob?.cancel()
+        requestTimeoutJob?.cancel()
+        if (tracker.isActive(event.requestId)) {
+            tracker.markTerminal(event.requestId)
+        }
+        _ui.update { it.copy(autoReconnectPaused = true) }
+        haptics.play(HapticCue.ERROR)
+        enterErrorLocked(event.userMessage, "Tap Connect to try again", retryListening = false)
+        _ui.update {
+            it.copy(
+                retryGoesToListening = false,
+                lastUtteranceAvailable = false,
+                inlineText = event.userMessage,
+                liveAnnouncement = event.userMessage
+            )
         }
     }
 

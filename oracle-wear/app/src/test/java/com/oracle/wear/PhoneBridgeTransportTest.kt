@@ -185,8 +185,87 @@ class PhoneBridgeTransportTest {
             env.controller.ui.value.phase == OraclePhase.DISCONNECTED ||
                 env.controller.ui.value.phase == OraclePhase.ERROR
         )
+        assertTrue(
+            env.controller.ui.value.errorTitle == OracleConfig.COPY_BRIDGE_VERSION ||
+                env.controller.ui.value.inlineText == OracleConfig.COPY_BRIDGE_VERSION
+        )
         assertEquals(0, env.transport.sendCount.get())
         assertEquals(FailureCode.PROTOCOL_MISMATCH, env.transport.lastConnectError)
+        assertTrue(env.controller.ui.value.autoReconnectPaused)
+    }
+
+    @Test
+    fun unauthorizedHelloShowsPhoneNotAuthorized() = bridgeTest {
+        val env = env(FixtureScenario.UNAUTHORIZED_NODE)
+        env.store.save(PairingInfo("bridge", OracleConfig.BRIDGE_FIXTURE_DISPLAY_NAME, true, env.bus.phoneNodeId))
+        env.controller.setMicPermissionGranted(true)
+        env.controller.start()
+        advanceUntilIdle()
+        assertTrue(
+            env.controller.ui.value.phase == OraclePhase.DISCONNECTED ||
+                env.controller.ui.value.phase == OraclePhase.ERROR
+        )
+        assertTrue(
+            env.controller.ui.value.errorTitle == OracleConfig.COPY_UNAUTHORIZED_PHONE ||
+                env.controller.ui.value.inlineText == OracleConfig.COPY_UNAUTHORIZED_PHONE
+        )
+        assertEquals(0, env.transport.sendCount.get())
+        assertEquals(FailureCode.UNAUTHORIZED_NODE, env.transport.lastConnectError)
+    }
+
+    @Test
+    fun midSessionProtocolMismatchSurfacesCopy() = bridgeTest {
+        val env = ready(FixtureScenario.HAPPY_PATH)
+        env.bus.injectMessage(
+            fromNodeId = env.bus.phoneNodeId,
+            toWatch = true,
+            path = BridgeLimits.PATH_EVENT,
+            payload = BridgeEnvelope(
+                protocolVersion = 2,
+                type = "event",
+                senderNodeId = env.bus.phoneNodeId,
+                authorizedNodeId = env.bus.watchNodeId,
+                sessionHandle = env.transport.sessionHandle,
+                requestId = "abcdefghij",
+                payloadLength = 0,
+                payloadFormat = BridgeLimits.FORMAT_JSON,
+                extras = mapOf("event" to "Thinking")
+            ).toJsonBytes()
+        )
+        runCurrent()
+        advanceUntilIdle()
+        assertEquals(OraclePhase.ERROR, env.controller.ui.value.phase)
+        assertEquals(OracleConfig.COPY_BRIDGE_VERSION, env.controller.ui.value.errorTitle)
+        assertEquals(0, env.transport.sendCount.get())
+    }
+
+    @Test
+    fun replyFormatMustMatchParsedWavRate() = bridgeTest {
+        val env = ready(FixtureScenario.TIMEOUT_SPEAK)
+        talkAndStop(env)
+        advanceTimeBy(80)
+        runCurrent()
+        val requestId = env.transport.sentRequestIds.last()
+        val wav24 = SyntheticAudio.replyWav24k()
+        val meta = BridgeEnvelope(
+            protocolVersion = 1,
+            type = "reply_meta",
+            senderNodeId = env.bus.phoneNodeId,
+            authorizedNodeId = env.bus.watchNodeId,
+            sessionHandle = env.transport.sessionHandle,
+            requestId = requestId,
+            payloadLength = wav24.size,
+            payloadFormat = BridgeLimits.FORMAT_REPLY_16K
+        )
+        env.bus.injectChannel(
+            fromNodeId = env.bus.phoneNodeId,
+            toWatch = true,
+            path = BridgeLimits.replyPath(requestId),
+            payload = ChannelFraming.encode(meta, wav24)
+        )
+        advanceUntilIdle()
+        assertEquals(0, env.speech.playCount)
+        assertTrue(env.transport.debugLog.any { it.contains("payload_format_mismatch") })
     }
 
     @Test

@@ -19,8 +19,8 @@
 | `minSdk` / `targetSdk` / `compileSdk` | 30 / 35 / 35 |
 | Unsigned APK | `app/build/outputs/apk/release/app-release-unsigned.apk` |
 | Artifact copy | `/opt/cursor/artifacts/oracle-wear-m2a-unsigned.apk` |
-| APK size | 2,533,848 bytes (~2.42 MiB), under the 12 MB proposal |
-| APK SHA-256 | `7a11ed819a764c24e6caeb94752dd31310c3b391d8cd707ba276887aaea75b9a` |
+| APK size | 2,550,232 bytes (~2.43 MiB), under the 12 MB proposal |
+| APK SHA-256 | `e7735283224b23f2f0a6a29829dffc1190778d31badb688bfab54d86fb02a66f` |
 | Signing | Unsigned. `unzip -l` shows `AndroidManifest.xml` and `classes.dex`, and no `META-INF/*.RSA`, `*.DSA`, or `*.EC`. `apksigner verify` fails with missing `META-INF/MANIFEST.MF`. |
 | Package | `com.oracle.wear`, `versionName 1.0.0-m2a` |
 | Permissions | `RECORD_AUDIO`, `VIBRATE`, plus the AndroidX `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` signature permission. No `INTERNET`. |
@@ -40,11 +40,11 @@ cd oracle-wear
 |---|---|---|---|---|
 | `OracleControllerTest` | `[SIMULATED — Unit/Fixture]` | 17 | 0 | 0 |
 | `OracleAuditTest` | `[SIMULATED — Unit/Fixture]` | 8 | 0 | 0 |
-| `OracleUiTest` | `[SIMULATED — Robolectric UI]` | 10 | 0 | 0 |
-| `PhoneBridgeTransportTest` | `[SIMULATED — Unit/Fixture]` | 20 | 0 | 0 |
+| `OracleUiTest` | `[SIMULATED — Robolectric UI]` | 12 | 0 | 0 |
+| `PhoneBridgeTransportTest` | `[SIMULATED — Unit/Fixture]` | 23 | 0 | 0 |
 | `MediaPlaybackTest` | `[SIMULATED — Unit/Fixture]` | 2 | 0 | 0 |
-| `WavAndGuardTest` (`:bridge-core`) | `[SIMULATED — Unit/Fixture]` | 7 | 0 | 0 |
-| **Total** | | **64** | **0** | **0** |
+| `WavAndGuardTest` (`:bridge-core`) | `[SIMULATED — Unit/Fixture]` | 8 | 0 | 0 |
+| **Total** | | **70** | **0** | **0** |
 
 MOCK-01–MOCK-07 still pass on `MockOracleTransport`. FIX-01–FIX-13 are covered by `PhoneBridgeTransportTest` plus WAV/guard tests. Bridge tests used an in-process Message/Channel stand-in for the proposed Data Layer paths. They did not open a real Wear OS radio link.
 
@@ -86,14 +86,65 @@ MOCK-01–MOCK-07 still pass on `MockOracleTransport`. FIX-01–FIX-13 are cover
 
 | Metric | Estimate | Notes |
 |---|---|---|
-| Unsigned APK | 2,533,848 bytes | Measured from the rebuilt release artifact |
+| Unsigned APK | 2,550,232 bytes | Measured from the rebuilt release artifact |
 | Max reply buffer | 4 MiB cap | Channel reader aborts at the cap; physical PSS not measured |
 | 12 s utterance | 384,000 PCM bytes | Held in memory |
 | Background mic / services | None in watch manifest | No `<service>`, no boot receiver, no wake lock |
 
 ## Files changed
 
-All paths are under `oracle-wear/`. After commit, `git diff --name-only main...HEAD` is recorded in the pull request. No `.apk` is committed.
+Exact `git diff --name-only main...HEAD` after the QA fix commit. Every path is under `oracle-wear/`. No `.apk` is committed. 0 files outside `oracle-wear/`.
+
+```
+oracle-wear/.gitignore
+oracle-wear/README.md
+oracle-wear/app/build.gradle.kts
+oracle-wear/app/src/main/java/com/oracle/wear/MainActivity.kt
+oracle-wear/app/src/main/java/com/oracle/wear/audio/AndroidAudio.kt
+oracle-wear/app/src/main/java/com/oracle/wear/audio/AudioPorts.kt
+oracle-wear/app/src/main/java/com/oracle/wear/audio/PcmAudio.kt
+oracle-wear/app/src/main/java/com/oracle/wear/bridge/WearOsBridgeLink.kt
+oracle-wear/app/src/main/java/com/oracle/wear/config/OracleConfig.kt
+oracle-wear/app/src/main/java/com/oracle/wear/pairing/AndroidPairingStore.kt
+oracle-wear/app/src/main/java/com/oracle/wear/state/OracleController.kt
+oracle-wear/app/src/main/java/com/oracle/wear/state/OracleUiModel.kt
+oracle-wear/app/src/main/java/com/oracle/wear/state/RequestTracker.kt
+oracle-wear/app/src/main/java/com/oracle/wear/transport/MockOracleTransport.kt
+oracle-wear/app/src/main/java/com/oracle/wear/transport/OracleTransport.kt
+oracle-wear/app/src/main/java/com/oracle/wear/transport/PhoneBridgeOracleTransport.kt
+oracle-wear/app/src/main/java/com/oracle/wear/ui/orb/OracleOrb.kt
+oracle-wear/app/src/main/java/com/oracle/wear/ui/screens/OracleApp.kt
+oracle-wear/app/src/main/res/values/wear.xml
+oracle-wear/app/src/test/java/com/oracle/wear/MediaPlaybackTest.kt
+oracle-wear/app/src/test/java/com/oracle/wear/OracleAuditTest.kt
+oracle-wear/app/src/test/java/com/oracle/wear/OracleUiTest.kt
+oracle-wear/app/src/test/java/com/oracle/wear/PhoneBridgeTransportTest.kt
+oracle-wear/app/src/test/java/com/oracle/wear/TestFakes.kt
+oracle-wear/bridge-core/build.gradle.kts
+oracle-wear/bridge-core/consumer-rules.pro
+oracle-wear/bridge-core/src/main/AndroidManifest.xml
+oracle-wear/bridge-core/src/main/java/com/oracle/wear/bridge/BridgeEnvelope.kt
+oracle-wear/bridge-core/src/main/java/com/oracle/wear/bridge/BridgeLimits.kt
+oracle-wear/bridge-core/src/main/java/com/oracle/wear/bridge/BridgeLink.kt
+oracle-wear/bridge-core/src/main/java/com/oracle/wear/bridge/ChannelFraming.kt
+oracle-wear/bridge-core/src/main/java/com/oracle/wear/bridge/FixtureScenario.kt
+oracle-wear/bridge-core/src/main/java/com/oracle/wear/bridge/InProcessBridge.kt
+oracle-wear/bridge-core/src/main/java/com/oracle/wear/bridge/JsonLite.kt
+oracle-wear/bridge-core/src/main/java/com/oracle/wear/bridge/StageTimeouts.kt
+oracle-wear/bridge-core/src/main/java/com/oracle/wear/bridge/SyntheticAudio.kt
+oracle-wear/bridge-core/src/main/java/com/oracle/wear/bridge/SyntheticPhoneFixture.kt
+oracle-wear/bridge-core/src/main/java/com/oracle/wear/bridge/UtteranceGuard.kt
+oracle-wear/bridge-core/src/main/java/com/oracle/wear/bridge/WavCodec.kt
+oracle-wear/bridge-core/src/test/java/com/oracle/wear/bridge/WavAndGuardTest.kt
+oracle-wear/build.gradle.kts
+oracle-wear/docs/milestone-2a-build-test-report.md
+oracle-wear/phone-fixture/build.gradle.kts
+oracle-wear/phone-fixture/src/main/AndroidManifest.xml
+oracle-wear/phone-fixture/src/main/java/com/oracle/wear/fixture/FixtureActivity.kt
+oracle-wear/phone-fixture/src/main/java/com/oracle/wear/fixture/FixtureWearableService.kt
+oracle-wear/phone-fixture/src/main/res/values/wear.xml
+oracle-wear/settings.gradle.kts
+```
 
 ## Per-AC results
 
@@ -109,7 +160,7 @@ All paths are under `oracle-wear/`. After commit, `git diff --name-only main...H
 | AC-M2A-08 | Pass `[SIMULATED — Unit/Fixture]` | Chunk-walking reply parser tests |
 | AC-M2A-09 | Pass `[SIMULATED — Unit/Fixture]` for parser/resampler; physical `AudioTrack` **not run** | 24 kHz WAV parsed; native path implemented |
 | AC-M2A-10 | Pass `[SIMULATED — Unit/Fixture]` | Cap abort tests |
-| AC-M2A-11 | Pass `[SIMULATED — Unit/Fixture]` | FIX-08 |
+| AC-M2A-11 | Pass `[SIMULATED — Unit/Fixture]` | FIX-08 handshake, mid-session packet, UI copy `"Bridge version mismatch"`; unauthorized hello shows `"This phone isn't authorized"`; reconnect halted; send count 0 |
 | AC-M2A-12 | Pass `[SIMULATED — Unit/Fixture]` | FIX-09 |
 | AC-M2A-13 | Pass `[SIMULATED — Unit/Fixture]` | FIX-10 / FIX-13 |
 | AC-M2A-14 | Pass `[SIMULATED — Unit/Fixture]` | FIX-12 |
@@ -137,7 +188,7 @@ All paths are under `oracle-wear/`. After commit, `git diff --name-only main...H
 | AC-M2A-36 | Pass `[SIMULATED — Unit/Fixture]` | No public URL, proxy, or cleartext PC client |
 | AC-M2A-37 | Pass `[SIMULATED — Robolectric UI]` | 48 dp targets, countdown label, 192 dp layout |
 | AC-M2A-38 | Pass | Unsigned APK at `/opt/cursor/artifacts/oracle-wear-m2a-unsigned.apk` |
-| AC-M2A-39 | Pass | This report |
+| AC-M2A-39 | Pass | This report lists exact `git diff --name-only main...HEAD` paths, test counts, APK hash, and B-1–B-5 |
 | AC-M2A-40 | Pass `[SIMULATED — Unit/Fixture]` | Path/metadata requestId mismatch rejected |
 
 `[SIMULATED — Wear OS Emulator]`, `[SIMULATED — Emulator-to-Emulator Data Layer]`, and `[PHYSICAL — Pixel Watch 1]` were **not run**.
@@ -158,6 +209,7 @@ Confirmation: no live pairing, no production secrets, no release APK install, no
 2. Debug watch bridge mode in this VM binds the in-process synthetic fixture because no paired phone is present. `WearOsBridgeLink` is compiled for a matching-ID fixture install.
 3. Physical 24 kHz speaker playback and 12 s haptic were not measured.
 4. Wear Compose remains 1.6.2 so `compileSdk` stays 35.
+5. QA follow-up on `9fd2def`: protocol-mismatch UI copy, exact file list, payloadFormat exact match, zero-length WAV chunk advance, invalid-input send copy, unmute volume restore, and oversize reply-channel notify.
 
 ## Unsigned artifact instructions
 

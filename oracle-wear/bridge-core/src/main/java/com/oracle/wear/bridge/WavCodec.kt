@@ -129,10 +129,13 @@ object WavCodec {
                     return WavParseResult.Rejected("truncated")
                 }
             }
-            offset = next.toInt().coerceAtMost(wav.size)
-            if (chunkSize == 0 && chunkId != "data") {
-                // Avoid infinite loops on malformed zero-size chunks.
-                offset = (chunkData + 1).coerceAtMost(wav.size)
+            offset = if (chunkSize == 0) {
+                chunkData.coerceAtMost(wav.size)
+            } else {
+                next.toInt().coerceAtMost(wav.size)
+            }
+            if (chunkSize == 0 && offset <= chunkData - 8) {
+                return WavParseResult.Rejected("zero_chunk_stall")
             }
         }
 
