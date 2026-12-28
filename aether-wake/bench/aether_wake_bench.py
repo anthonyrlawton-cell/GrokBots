@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "core"))
 sys.path.insert(0, str(ROOT / "bench"))
 
+from aether_wake_core.constants import FRAME_SAMPLES  # noqa: E402
 from aether_wake_core.engine import EngineConfig, WakeEngine  # noqa: E402
 from aether_wake_core.protocol import validate_wake_event  # noqa: E402
 from aether_wake_core.wav_io import read_wav  # noqa: E402
@@ -45,19 +46,17 @@ def run_clip(engine: WakeEngine, samples: np.ndarray, ref: np.ndarray | None) ->
     return list(engine.wakes), list(engine.rejections)
 
 
-def stream_continuous(engine: WakeEngine, samples: np.ndarray) -> tuple[list, list]:
-    """Feed audio without reconstructing the WFST so rolling Reset() is exercised."""
-    before_wakes = len(engine.wakes)
-    before_rejs = len(engine.rejections)
-    engine.start_listening()
-    engine.feed_wav_samples(samples, None)
-    return list(engine.wakes)[before_wakes:], list(engine.rejections)[before_rejs:]
+def stream_frames(engine: WakeEngine, samples: np.ndarray) -> None:
+    """Feed PCM frames without flush() so file boundaries do not end the stream."""
+    pcm = np.asarray(samples, dtype=np.int16).reshape(-1)
+    for i in range(0, pcm.size, FRAME_SAMPLES):
+        engine.process_frame(pcm[i : i + FRAME_SAMPLES])
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="AETHER wake benchmark")
     parser.add_argument("--manifest", required=True)
-    parser.add_argument("--out-json", default=str(ROOT / "reports" / "benchmark.json"))
+    parser.add_argument("--out-json", default=str(ROOT / "reports" / "benchmark-synthetic-v1.json"))
     parser.add_argument("--out-md", default=str(ROOT / "reports" / "benchmark.md"))
     parser.add_argument("--sensitivity", default="Balanced")
     parser.add_argument("--model", default=None)
@@ -133,15 +132,19 @@ def main() -> int:
     rss_start = rss_mb()
     rss_peak = rss_start
     rss_mid = rss_start
+    rss_series: list[dict] = []
     noise_audio_s = sum(read_wav(base / c["path"]).samples.size / 16000.0 for c in noise_clips)
     noise_seen_s = 0.0
     mid_target = noise_audio_s / 2.0
     noise_cpu0 = cpu_seconds()
+    noise_wake0 = engine.total_wakes
 
     for clip in noise_clips:
         wav = read_wav(base / clip["path"])
         cpu0 = cpu_seconds()
-        wakes, rejections = stream_continuous(engine, wav.samples)
+        wakes_before = engine.total_wakes
+        # Boundary-free: process_frame only. Rolling 30 s Reset() stays inside the engine.
+        stream_frames(engine, wav.samples)
         cpu1 = cpu_seconds()
         duration_s = wav.samples.size / 16000.0
         single, total = realtime_cpu_percent(cpu1 - cpu0, duration_s)
@@ -154,12 +157,22 @@ def main() -> int:
         rss_peak = max(rss_peak, rss_now)
         if rss_mid == rss_start and noise_seen_s >= mid_target:
             rss_mid = rss_now
+        new_wakes = engine.total_wakes - wakes_before
+        rss_series.append(
+            {
+                "minute": int(round(noise_seen_s / 60.0)),
+                "clip_id": clip["id"],
+                "rss_mb": round(rss_now, 2),
+                "elapsed_noise_s": round(noise_seen_s, 3),
+            }
+        )
         rec = {
             "id": clip["id"],
             "suite": "noise",
             "condition": clip.get("condition"),
-            "wakes": [w.to_dict() for w in wakes],
-            "rejections": [r.reason_code for r in rejections],
+            "wakes": [],
+            "rejections": [],
+            "new_wakes": new_wakes,
             "duration_s": duration_s,
             "source_type": clip.get("source_type"),
             "cpu_single_core_pct": round(single, 2),
@@ -167,9 +180,11 @@ def main() -> int:
         }
         per_clip.append(rec)
         suite_stats["noise"]["n"] += 1
-        suite_stats["noise"]["false_accepts"] += len(wakes)
+        suite_stats["noise"]["false_accepts"] += new_wakes
         suite_stats["noise"]["seconds"] += duration_s
 
+    engine.flush()
+    suite_stats["noise"]["false_accepts"] = engine.total_wakes - noise_wake0
     noise_cpu1 = cpu_seconds()
     rss_end = rss_mb()
     rss_peak = max(rss_peak, rss_end)
@@ -240,6 +255,8 @@ def main() -> int:
             "end": round(rss_end, 2),
             "peak": round(rss_peak, 2),
             "delta_end_minus_start": round(rss_end - rss_start, 2),
+            "samples_5min": rss_series,
+            "stream_mode": "boundary_free_process_frame_single_flush_at_end",
         },
         "preroll_preservation_pct": round(preroll_rate, 2),
         "positive": {"n": pos["n"], "hits": pos["hits"], "by_condition": by_cond},
@@ -343,6 +360,16 @@ def render_md(report: dict) -> str:
             f"- Continuous 1h noise RAM RSS MB start/mid/end/peak: "
             f"{ram['start']} / {ram['mid']} / {ram['end']} / {ram['peak']}"
         ),
+        "",
+        "## Continuous 1-hour RSS samples (machine-generated)",
+        "",
+        "| Minute | Clip | RSS MB |",
+        "|---|---|---|",
+    ]
+    for sample in ram.get("samples_5min") or []:
+        lines.append(f"| {sample['minute']} | {sample['clip_id']} | {sample['rss_mb']} |")
+    lines += [
+        "",
         f"- Offline wall-clock RTF (not streaming CPU %): {report['offline_wall_clock']['rtf']}",
         f"- Pre-roll preservation: {report['preroll_preservation_pct']}%",
         "",

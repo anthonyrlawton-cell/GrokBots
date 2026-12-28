@@ -1,0 +1,2531 @@
+{
+  "provenance": "[SYNTHETIC / TTS]",
+  "banner": "[SYNTHETIC / TTS BENCHMARK]",
+  "production_ready": false,
+  "sensitivity": "Balanced",
+  "recall_pct": 95.31,
+  "false_activations": 0,
+  "negative_hours": 1.1753,
+  "fa_per_hr": 0.0,
+  "latency_ms": {
+    "p50": 240.0,
+    "p95": 340.0,
+    "max": 480
+  },
+  "cpu_percent": {
+    "metric": "real_time_streaming_cpu_percent = 100 * cpu_seconds / audio_duration_seconds",
+    "single_core_eq_avg": 9.45,
+    "single_core_eq_peak": 48.79,
+    "total_multicore_avg": 2.36,
+    "total_multicore_peak": 12.2,
+    "noise_1h_single_core_eq": 9.62,
+    "noise_1h_total_multicore": 2.4,
+    "ncpu": 4
+  },
+  "offline_wall_clock": {
+    "elapsed_s": 478.01,
+    "rtf": 0.1062,
+    "note": "Offline unpaced batch RTF is reported separately and is not real-time streaming CPU %."
+  },
+  "ram_mb": {
+    "continuous_1h_noise": true,
+    "start": 186.77,
+    "mid": 256.12,
+    "end": 256.12,
+    "peak": 256.12,
+    "delta_end_minus_start": 69.36,
+    "samples_5min": [
+      {
+        "minute": 5,
+        "clip_id": "noise_01",
+        "rss_mb": 207.95,
+        "elapsed_noise_s": 300.0
+      },
+      {
+        "minute": 10,
+        "clip_id": "noise_02",
+        "rss_mb": 228.66,
+        "elapsed_noise_s": 600.0
+      },
+      {
+        "minute": 15,
+        "clip_id": "noise_03",
+        "rss_mb": 246.97,
+        "elapsed_noise_s": 900.0
+      },
+      {
+        "minute": 20,
+        "clip_id": "noise_04",
+        "rss_mb": 256.12,
+        "elapsed_noise_s": 1200.0
+      },
+      {
+        "minute": 25,
+        "clip_id": "noise_05",
+        "rss_mb": 256.12,
+        "elapsed_noise_s": 1500.0
+      },
+      {
+        "minute": 30,
+        "clip_id": "noise_06",
+        "rss_mb": 256.12,
+        "elapsed_noise_s": 1800.0
+      },
+      {
+        "minute": 35,
+        "clip_id": "noise_07",
+        "rss_mb": 256.12,
+        "elapsed_noise_s": 2100.0
+      },
+      {
+        "minute": 40,
+        "clip_id": "noise_08",
+        "rss_mb": 256.12,
+        "elapsed_noise_s": 2400.0
+      },
+      {
+        "minute": 45,
+        "clip_id": "noise_09",
+        "rss_mb": 256.12,
+        "elapsed_noise_s": 2700.0
+      },
+      {
+        "minute": 50,
+        "clip_id": "noise_10",
+        "rss_mb": 256.12,
+        "elapsed_noise_s": 3000.0
+      },
+      {
+        "minute": 55,
+        "clip_id": "noise_11",
+        "rss_mb": 256.12,
+        "elapsed_noise_s": 3300.0
+      },
+      {
+        "minute": 60,
+        "clip_id": "noise_12",
+        "rss_mb": 256.12,
+        "elapsed_noise_s": 3600.0
+      }
+    ],
+    "stream_mode": "boundary_free_process_frame_single_flush_at_end"
+  },
+  "preroll_preservation_pct": 100.0,
+  "positive": {
+    "n": 64,
+    "hits": 61,
+    "by_condition": {
+      "normal": {
+        "n": 16,
+        "hits": 16,
+        "recall_pct": 100.0
+      },
+      "quiet": {
+        "n": 16,
+        "hits": 16,
+        "recall_pct": 100.0
+      },
+      "noisy": {
+        "n": 16,
+        "hits": 13,
+        "recall_pct": 81.25
+      },
+      "varied_pacing": {
+        "n": 16,
+        "hits": 16,
+        "recall_pct": 100.0
+      }
+    }
+  },
+  "confusable": {
+    "n": 36,
+    "false_accepts": 0,
+    "reason_counts": {
+      "CONFUSABLE_REJECTED": 27,
+      "PARTIAL_MATCH": 10
+    }
+  },
+  "conversation": {
+    "n": 1,
+    "false_accepts": 0,
+    "seconds": 495.1325
+  },
+  "noise": {
+    "n": 12,
+    "false_accepts": 0,
+    "seconds": 3600.0
+  },
+  "replay_control": {
+    "on_wakes": 0,
+    "off_wakes": 2,
+    "on_suppressed": 2,
+    "n_on": 2,
+    "n_off": 2
+  },
+  "elapsed_s": 478.01,
+  "targets": {
+    "recall_ge_95": true,
+    "fa_per_hr_eq_0": true,
+    "replay_on_zero_wakes": true,
+    "replay_off_detects": true
+  },
+  "human_hardware_gate": "Remaining Human & Hardware Verification Gate: these numbers are [SYNTHETIC / TTS] only. Real human recordings and live Windows WASAPI mic/speaker hardware testing are required before any production sign-off.",
+  "clips": [
+    {
+      "id": "pos_0001",
+      "suite": "positive",
+      "condition": "normal",
+      "wakes": [
+        {
+          "phrase": "ACE Online",
+          "monotonic_ms": 2840,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 50,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 1140,
+          "capture_snr_db": 65.92,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:05.030Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 3.88175,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.02
+    },
+    {
+      "id": "pos_0002",
+      "suite": "positive",
+      "condition": "quiet",
+      "wakes": [
+        {
+          "phrase": "ACE Online",
+          "monotonic_ms": 3080,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 230,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 900,
+          "capture_snr_db": 0.0,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:05.427Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 3.88175,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.02
+    },
+    {
+      "id": "pos_0003",
+      "suite": "positive",
+      "condition": "noisy",
+      "wakes": [
+        {
+          "phrase": "ACE Online",
+          "monotonic_ms": 2840,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 50,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 1140,
+          "capture_snr_db": 8.71,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:05.786Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 3.88175,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.76
+    },
+    {
+      "id": "pos_0004",
+      "suite": "positive",
+      "condition": "varied_pacing",
+      "wakes": [
+        {
+          "phrase": "ACE Online",
+          "monotonic_ms": 3320,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 320,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 660,
+          "capture_snr_db": 0.42,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:06.205Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 4.0881875,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.05
+    },
+    {
+      "id": "pos_0005",
+      "suite": "positive",
+      "condition": "normal",
+      "wakes": [
+        {
+          "phrase": "ACE Online",
+          "monotonic_ms": 2840,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 20,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 1170,
+          "capture_snr_db": 78.57,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:06.543Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 4.1661875,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.64
+    },
+    {
+      "id": "pos_0006",
+      "suite": "positive",
+      "condition": "quiet",
+      "wakes": [
+        {
+          "phrase": "ACE Online",
+          "monotonic_ms": 2840,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 80,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 1170,
+          "capture_snr_db": 96.04,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:06.918Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 4.1661875,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.64
+    },
+    {
+      "id": "pos_0007",
+      "suite": "positive",
+      "condition": "noisy",
+      "wakes": [
+        {
+          "phrase": "ACE Online",
+          "monotonic_ms": 2840,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 20,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 1140,
+          "capture_snr_db": 18.54,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:07.292Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 4.1661875,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.88
+    },
+    {
+      "id": "pos_0008",
+      "suite": "positive",
+      "condition": "varied_pacing",
+      "wakes": [
+        {
+          "phrase": "ACE Online",
+          "monotonic_ms": 2840,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 20,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 1140,
+          "capture_snr_db": 72.36,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:07.657Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 4.0743125,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.59
+    },
+    {
+      "id": "pos_0009",
+      "suite": "positive",
+      "condition": "normal",
+      "wakes": [
+        {
+          "phrase": "ACE Online",
+          "monotonic_ms": 3080,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 200,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 900,
+          "capture_snr_db": 0.95,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:08.047Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 3.8586875,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.07
+    },
+    {
+      "id": "pos_0010",
+      "suite": "positive",
+      "condition": "quiet",
+      "wakes": [
+        {
+          "phrase": "ACE Online",
+          "monotonic_ms": 3080,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 200,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 900,
+          "capture_snr_db": 0.77,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:08.394Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 3.8586875,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.55
+    },
+    {
+      "id": "pos_0011",
+      "suite": "positive",
+      "condition": "noisy",
+      "wakes": [
+        {
+          "phrase": "ACE Online",
+          "monotonic_ms": 2840,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 80,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 1140,
+          "capture_snr_db": 5.27,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:08.722Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 3.8586875,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.81
+    },
+    {
+      "id": "pos_0012",
+      "suite": "positive",
+      "condition": "varied_pacing",
+      "wakes": [
+        {
+          "phrase": "ACE Online",
+          "monotonic_ms": 2840,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 20,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 1140,
+          "capture_snr_db": 69.79,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:09.067Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 4.0541875,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.63
+    },
+    {
+      "id": "pos_0013",
+      "suite": "positive",
+      "condition": "normal",
+      "wakes": [
+        {
+          "phrase": "ACE Online",
+          "monotonic_ms": 2840,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 80,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 1140,
+          "capture_snr_db": 66.69,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:09.413Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 3.884375,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.5
+    },
+    {
+      "id": "pos_0014",
+      "suite": "positive",
+      "condition": "quiet",
+      "wakes": [
+        {
+          "phrase": "ACE Online",
+          "monotonic_ms": 2840,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 80,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 1140,
+          "capture_snr_db": 81.58,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:09.764Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 3.884375,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.75
+    },
+    {
+      "id": "pos_0015",
+      "suite": "positive",
+      "condition": "noisy",
+      "wakes": [
+        {
+          "phrase": "ACE Online",
+          "monotonic_ms": 2840,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 80,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 1140,
+          "capture_snr_db": 6.11,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:10.114Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 3.884375,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.01
+    },
+    {
+      "id": "pos_0016",
+      "suite": "positive",
+      "condition": "varied_pacing",
+      "wakes": [
+        {
+          "phrase": "ACE Online",
+          "monotonic_ms": 2840,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 30,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 1140,
+          "capture_snr_db": 71.95,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:10.475Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 4.014125,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.72
+    },
+    {
+      "id": "pos_0017",
+      "suite": "positive",
+      "condition": "normal",
+      "wakes": [
+        {
+          "phrase": "ACE Online",
+          "monotonic_ms": 3320,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 50,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 870,
+          "capture_snr_db": 60.19,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:10.883Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 4.015,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.97
+    },
+    {
+      "id": "pos_0018",
+      "suite": "positive",
+      "condition": "quiet",
+      "wakes": [
+        {
+          "phrase": "ACE Online",
+          "monotonic_ms": 3320,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 50,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 870,
+          "capture_snr_db": 48.22,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:11.238Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 4.015,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.72
+    },
+    {
+      "id": "pos_0019",
+      "suite": "positive",
+      "condition": "noisy",
+      "wakes": [
+        {
+          "phrase": "ACE Online",
+          "monotonic_ms": 3320,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 80,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 900,
+          "capture_snr_db": 0.98,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:11.603Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 4.015,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.97
+    },
+    {
+      "id": "pos_0020",
+      "suite": "positive",
+      "condition": "varied_pacing",
+      "wakes": [
+        {
+          "phrase": "ACE Online",
+          "monotonic_ms": 3560,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 50,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 840,
+          "capture_snr_db": 44.64,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:11.995Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 4.364125,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.94
+    },
+    {
+      "id": "pos_0021",
+      "suite": "positive",
+      "condition": "normal",
+      "wakes": [
+        {
+          "phrase": "ACE Online",
+          "monotonic_ms": 3320,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 200,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 900,
+          "capture_snr_db": 0.28,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:12.383Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 3.7865,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.24
+    },
+    {
+      "id": "pos_0022",
+      "suite": "positive",
+      "condition": "quiet",
+      "wakes": [
+        {
+          "phrase": "ACE Online",
+          "monotonic_ms": 3320,
+          "score": 0.9454,
+          "min_word_score": 0.8908,
+          "threshold": 0.8,
+          "detection_latency_ms": 200,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 900,
+          "capture_snr_db": 0.0,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:12.744Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 3.7865,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.98
+    },
+    {
+      "id": "pos_0023",
+      "suite": "positive",
+      "condition": "noisy",
+      "wakes": [
+        {
+          "phrase": "ACE Online",
+          "monotonic_ms": 3320,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 200,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 900,
+          "capture_snr_db": 0.36,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:13.092Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 3.7865,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.72
+    },
+    {
+      "id": "pos_0024",
+      "suite": "positive",
+      "condition": "varied_pacing",
+      "wakes": [
+        {
+          "phrase": "ACE Online",
+          "monotonic_ms": 3560,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 170,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 840,
+          "capture_snr_db": 0.17,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:13.482Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 4.11575,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.75
+    },
+    {
+      "id": "pos_0025",
+      "suite": "positive",
+      "condition": "normal",
+      "wakes": [
+        {
+          "phrase": "ACE Online",
+          "monotonic_ms": 3320,
+          "score": 0.9318,
+          "min_word_score": 0.8636,
+          "threshold": 0.8,
+          "detection_latency_ms": 20,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 930,
+          "capture_snr_db": 93.04,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:13.857Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 4.01,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.73
+    },
+    {
+      "id": "pos_0026",
+      "suite": "positive",
+      "condition": "quiet",
+      "wakes": [
+        {
+          "phrase": "ACE Online",
+          "monotonic_ms": 3320,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 20,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 930,
+          "capture_snr_db": 81.66,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:14.234Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 4.01,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.98
+    },
+    {
+      "id": "pos_0027",
+      "suite": "positive",
+      "condition": "noisy",
+      "wakes": [],
+      "rejections": [
+        "CONFUSABLE_REJECTED"
+      ],
+      "duration_s": 4.01,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.48
+    },
+    {
+      "id": "pos_0028",
+      "suite": "positive",
+      "condition": "varied_pacing",
+      "wakes": [
+        {
+          "phrase": "ACE Online",
+          "monotonic_ms": 3560,
+          "score": 0.9148,
+          "min_word_score": 0.8296,
+          "threshold": 0.8,
+          "detection_latency_ms": 20,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 870,
+          "capture_snr_db": 78.61,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:15.337Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 4.3586875,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.41
+    },
+    {
+      "id": "pos_0029",
+      "suite": "positive",
+      "condition": "normal",
+      "wakes": [
+        {
+          "phrase": "ACE Online",
+          "monotonic_ms": 3080,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 20,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 1080,
+          "capture_snr_db": 104.79,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:15.844Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 3.955,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.1
+    },
+    {
+      "id": "pos_0030",
+      "suite": "positive",
+      "condition": "quiet",
+      "wakes": [
+        {
+          "phrase": "ACE Online",
+          "monotonic_ms": 3080,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 20,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 1080,
+          "capture_snr_db": 92.78,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:16.279Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 3.955,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.85
+    },
+    {
+      "id": "pos_0031",
+      "suite": "positive",
+      "condition": "noisy",
+      "wakes": [],
+      "rejections": [
+        "CONFUSABLE_REJECTED"
+      ],
+      "duration_s": 3.955,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 7.84
+    },
+    {
+      "id": "pos_0032",
+      "suite": "positive",
+      "condition": "varied_pacing",
+      "wakes": [
+        {
+          "phrase": "ACE Online",
+          "monotonic_ms": 3320,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 20,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 1020,
+          "capture_snr_db": 82.73,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:17.044Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 4.2989375,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.84
+    },
+    {
+      "id": "pos_0033",
+      "suite": "positive",
+      "condition": "normal",
+      "wakes": [
+        {
+          "phrase": "ACE Seven",
+          "monotonic_ms": 3080,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 200,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 900,
+          "capture_snr_db": 0.69,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:17.410Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 3.8620625,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.32
+    },
+    {
+      "id": "pos_0034",
+      "suite": "positive",
+      "condition": "quiet",
+      "wakes": [
+        {
+          "phrase": "ACE Seven",
+          "monotonic_ms": 3080,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 200,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 900,
+          "capture_snr_db": 0.39,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:17.768Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 3.8620625,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.8
+    },
+    {
+      "id": "pos_0035",
+      "suite": "positive",
+      "condition": "noisy",
+      "wakes": [
+        {
+          "phrase": "ACE Seven",
+          "monotonic_ms": 3080,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 200,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 900,
+          "capture_snr_db": 0.07,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:18.130Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 3.8620625,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.32
+    },
+    {
+      "id": "pos_0036",
+      "suite": "positive",
+      "condition": "varied_pacing",
+      "wakes": [
+        {
+          "phrase": "ACE Seven",
+          "monotonic_ms": 3080,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 110,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 900,
+          "capture_snr_db": -0.36,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:18.490Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 4.066875,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.85
+    },
+    {
+      "id": "pos_0037",
+      "suite": "positive",
+      "condition": "normal",
+      "wakes": [
+        {
+          "phrase": "ACE Seven",
+          "monotonic_ms": 3320,
+          "score": 0.911,
+          "min_word_score": 0.822,
+          "threshold": 0.8,
+          "detection_latency_ms": 200,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 690,
+          "capture_snr_db": 5.33,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:18.892Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 4.138875,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.18
+    },
+    {
+      "id": "pos_0038",
+      "suite": "positive",
+      "condition": "quiet",
+      "wakes": [
+        {
+          "phrase": "ACE Seven",
+          "monotonic_ms": 3320,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 260,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 690,
+          "capture_snr_db": 3.78,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:19.281Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 4.138875,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.18
+    },
+    {
+      "id": "pos_0039",
+      "suite": "positive",
+      "condition": "noisy",
+      "wakes": [
+        {
+          "phrase": "ACE Seven",
+          "monotonic_ms": 3320,
+          "score": 0.8908,
+          "min_word_score": 0.7817,
+          "threshold": 0.8,
+          "detection_latency_ms": 260,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 660,
+          "capture_snr_db": 0.21,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:19.707Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 4.138875,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.18
+    },
+    {
+      "id": "pos_0040",
+      "suite": "positive",
+      "condition": "varied_pacing",
+      "wakes": [
+        {
+          "phrase": "ACE Seven",
+          "monotonic_ms": 3080,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 110,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 900,
+          "capture_snr_db": 34.5,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:20.069Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 4.0620625,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.86
+    },
+    {
+      "id": "pos_0041",
+      "suite": "positive",
+      "condition": "normal",
+      "wakes": [
+        {
+          "phrase": "ACE Seven",
+          "monotonic_ms": 3080,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 230,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 900,
+          "capture_snr_db": 0.28,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:20.414Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 3.84175,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.59
+    },
+    {
+      "id": "pos_0042",
+      "suite": "positive",
+      "condition": "quiet",
+      "wakes": [
+        {
+          "phrase": "ACE Seven",
+          "monotonic_ms": 3080,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 230,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 900,
+          "capture_snr_db": 0.44,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:20.766Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 3.84175,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.11
+    },
+    {
+      "id": "pos_0043",
+      "suite": "positive",
+      "condition": "noisy",
+      "wakes": [
+        {
+          "phrase": "ACE Seven",
+          "monotonic_ms": 3080,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 230,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 900,
+          "capture_snr_db": 2.98,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:21.119Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 3.84175,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.11
+    },
+    {
+      "id": "pos_0044",
+      "suite": "positive",
+      "condition": "varied_pacing",
+      "wakes": [
+        {
+          "phrase": "ACE Seven",
+          "monotonic_ms": 3080,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 140,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 900,
+          "capture_snr_db": 0.22,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:21.479Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 4.0225625,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.95
+    },
+    {
+      "id": "pos_0045",
+      "suite": "positive",
+      "condition": "normal",
+      "wakes": [
+        {
+          "phrase": "ACE Seven",
+          "monotonic_ms": 3320,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 470,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 660,
+          "capture_snr_db": -0.73,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:21.870Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 3.88725,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.26
+    },
+    {
+      "id": "pos_0046",
+      "suite": "positive",
+      "condition": "quiet",
+      "wakes": [
+        {
+          "phrase": "ACE Seven",
+          "monotonic_ms": 3080,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 230,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 900,
+          "capture_snr_db": 0.28,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:22.209Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 3.88725,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.0
+    },
+    {
+      "id": "pos_0047",
+      "suite": "positive",
+      "condition": "noisy",
+      "wakes": [
+        {
+          "phrase": "ACE Seven",
+          "monotonic_ms": 3080,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 200,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 900,
+          "capture_snr_db": 0.34,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:22.571Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 3.88725,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.26
+    },
+    {
+      "id": "pos_0048",
+      "suite": "positive",
+      "condition": "varied_pacing",
+      "wakes": [
+        {
+          "phrase": "ACE Seven",
+          "monotonic_ms": 3280,
+          "score": 0.9188,
+          "min_word_score": 0.8375,
+          "threshold": 0.8,
+          "detection_latency_ms": 340,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 700,
+          "capture_snr_db": 0.0,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:22.943Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 4.0368125,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.92
+    },
+    {
+      "id": "pos_0049",
+      "suite": "positive",
+      "condition": "normal",
+      "wakes": [
+        {
+          "phrase": "ACE Seven",
+          "monotonic_ms": 3320,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 230,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 870,
+          "capture_snr_db": 0.0,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:23.325Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 3.805,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.2
+    },
+    {
+      "id": "pos_0050",
+      "suite": "positive",
+      "condition": "quiet",
+      "wakes": [
+        {
+          "phrase": "ACE Seven",
+          "monotonic_ms": 3320,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 230,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 870,
+          "capture_snr_db": 0.0,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:23.687Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 3.805,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.94
+    },
+    {
+      "id": "pos_0051",
+      "suite": "positive",
+      "condition": "noisy",
+      "wakes": [
+        {
+          "phrase": "ACE Seven",
+          "monotonic_ms": 3320,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 260,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 900,
+          "capture_snr_db": 0.12,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:24.040Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 3.805,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.2
+    },
+    {
+      "id": "pos_0052",
+      "suite": "positive",
+      "condition": "varied_pacing",
+      "wakes": [
+        {
+          "phrase": "ACE Seven",
+          "monotonic_ms": 3320,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 50,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 1080,
+          "capture_snr_db": 50.74,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:24.402Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 4.135875,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.95
+    },
+    {
+      "id": "pos_0053",
+      "suite": "positive",
+      "condition": "normal",
+      "wakes": [
+        {
+          "phrase": "ACE Seven",
+          "monotonic_ms": 3320,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 260,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 900,
+          "capture_snr_db": 0.92,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:24.786Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 3.70175,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.18
+    },
+    {
+      "id": "pos_0054",
+      "suite": "positive",
+      "condition": "quiet",
+      "wakes": [
+        {
+          "phrase": "ACE Seven",
+          "monotonic_ms": 3320,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 260,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 900,
+          "capture_snr_db": 0.11,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:25.131Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 3.70175,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.18
+    },
+    {
+      "id": "pos_0055",
+      "suite": "positive",
+      "condition": "noisy",
+      "wakes": [
+        {
+          "phrase": "ACE Seven",
+          "monotonic_ms": 3320,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 260,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 900,
+          "capture_snr_db": 0.62,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:25.472Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 3.70175,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.18
+    },
+    {
+      "id": "pos_0056",
+      "suite": "positive",
+      "condition": "varied_pacing",
+      "wakes": [
+        {
+          "phrase": "ACE Seven",
+          "monotonic_ms": 3560,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 230,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 840,
+          "capture_snr_db": 0.47,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:25.837Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 4.023625,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.2
+    },
+    {
+      "id": "pos_0057",
+      "suite": "positive",
+      "condition": "normal",
+      "wakes": [
+        {
+          "phrase": "ACE Seven",
+          "monotonic_ms": 3320,
+          "score": 0.9137,
+          "min_word_score": 0.8273,
+          "threshold": 0.8,
+          "detection_latency_ms": 260,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 930,
+          "capture_snr_db": 0.0,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:26.181Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 3.69,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.49
+    },
+    {
+      "id": "pos_0058",
+      "suite": "positive",
+      "condition": "quiet",
+      "wakes": [
+        {
+          "phrase": "ACE Seven",
+          "monotonic_ms": 3320,
+          "score": 0.8868,
+          "min_word_score": 0.7736,
+          "threshold": 0.8,
+          "detection_latency_ms": 260,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 930,
+          "capture_snr_db": 0.0,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:26.563Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 3.69,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.21
+    },
+    {
+      "id": "pos_0059",
+      "suite": "positive",
+      "condition": "noisy",
+      "wakes": [
+        {
+          "phrase": "ACE Seven",
+          "monotonic_ms": 3320,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 290,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 930,
+          "capture_snr_db": -0.28,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:26.951Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 3.69,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.94
+    },
+    {
+      "id": "pos_0060",
+      "suite": "positive",
+      "condition": "varied_pacing",
+      "wakes": [
+        {
+          "phrase": "ACE Seven",
+          "monotonic_ms": 3560,
+          "score": 0.8857,
+          "min_word_score": 0.7714,
+          "threshold": 0.8,
+          "detection_latency_ms": 230,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 870,
+          "capture_snr_db": 0.83,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:27.357Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 4.010875,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.22
+    },
+    {
+      "id": "pos_0061",
+      "suite": "positive",
+      "condition": "normal",
+      "wakes": [
+        {
+          "phrase": "ACE Seven",
+          "monotonic_ms": 3320,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 200,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 870,
+          "capture_snr_db": 0.0,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:27.741Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 3.8,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.47
+    },
+    {
+      "id": "pos_0062",
+      "suite": "positive",
+      "condition": "quiet",
+      "wakes": [
+        {
+          "phrase": "ACE Seven",
+          "monotonic_ms": 3320,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 200,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 870,
+          "capture_snr_db": 0.0,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:28.143Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 3.8,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.95
+    },
+    {
+      "id": "pos_0063",
+      "suite": "positive",
+      "condition": "noisy",
+      "wakes": [],
+      "rejections": [
+        "CONFUSABLE_REJECTED"
+      ],
+      "duration_s": 3.8,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.16
+    },
+    {
+      "id": "pos_0064",
+      "suite": "positive",
+      "condition": "varied_pacing",
+      "wakes": [
+        {
+          "phrase": "ACE Seven",
+          "monotonic_ms": 3320,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 20,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 1050,
+          "capture_snr_db": 54.0,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:06:28.815Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 4.1304375,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.44
+    },
+    {
+      "id": "conf_0065",
+      "suite": "confusable",
+      "condition": "confusable",
+      "wakes": [],
+      "rejections": [
+        "CONFUSABLE_REJECTED"
+      ],
+      "duration_s": 3.434625,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.15
+    },
+    {
+      "id": "conf_0066",
+      "suite": "confusable",
+      "condition": "confusable",
+      "wakes": [],
+      "rejections": [
+        "CONFUSABLE_REJECTED"
+      ],
+      "duration_s": 3.505,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 7.99
+    },
+    {
+      "id": "conf_0067",
+      "suite": "confusable",
+      "condition": "confusable",
+      "wakes": [],
+      "rejections": [
+        "CONFUSABLE_REJECTED"
+      ],
+      "duration_s": 3.42125,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.18
+    },
+    {
+      "id": "conf_0068",
+      "suite": "confusable",
+      "condition": "confusable",
+      "wakes": [],
+      "rejections": [
+        "PARTIAL_MATCH"
+      ],
+      "duration_s": 3.434,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 7.86
+    },
+    {
+      "id": "conf_0069",
+      "suite": "confusable",
+      "condition": "confusable",
+      "wakes": [],
+      "rejections": [
+        "PARTIAL_MATCH"
+      ],
+      "duration_s": 3.31,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 7.85
+    },
+    {
+      "id": "conf_0070",
+      "suite": "confusable",
+      "condition": "confusable",
+      "wakes": [],
+      "rejections": [
+        "PARTIAL_MATCH"
+      ],
+      "duration_s": 3.329625,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.11
+    },
+    {
+      "id": "conf_0071",
+      "suite": "confusable",
+      "condition": "confusable",
+      "wakes": [],
+      "rejections": [
+        "CONFUSABLE_REJECTED"
+      ],
+      "duration_s": 3.9321875,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 7.88
+    },
+    {
+      "id": "conf_0072",
+      "suite": "confusable",
+      "condition": "confusable",
+      "wakes": [],
+      "rejections": [
+        "CONFUSABLE_REJECTED"
+      ],
+      "duration_s": 4.02,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.21
+    },
+    {
+      "id": "conf_0073",
+      "suite": "confusable",
+      "condition": "confusable",
+      "wakes": [],
+      "rejections": [
+        "CONFUSABLE_REJECTED"
+      ],
+      "duration_s": 3.891,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 7.97
+    },
+    {
+      "id": "conf_0074",
+      "suite": "confusable",
+      "condition": "confusable",
+      "wakes": [],
+      "rejections": [
+        "CONFUSABLE_REJECTED"
+      ],
+      "duration_s": 3.9945,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.01
+    },
+    {
+      "id": "conf_0075",
+      "suite": "confusable",
+      "condition": "confusable",
+      "wakes": [],
+      "rejections": [
+        "CONFUSABLE_REJECTED"
+      ],
+      "duration_s": 4.075,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.1
+    },
+    {
+      "id": "conf_0076",
+      "suite": "confusable",
+      "condition": "confusable",
+      "wakes": [],
+      "rejections": [
+        "CONFUSABLE_REJECTED"
+      ],
+      "duration_s": 3.92275,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.16
+    },
+    {
+      "id": "conf_0077",
+      "suite": "confusable",
+      "condition": "confusable",
+      "wakes": [],
+      "rejections": [
+        "CONFUSABLE_REJECTED"
+      ],
+      "duration_s": 3.8753125,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.0
+    },
+    {
+      "id": "conf_0078",
+      "suite": "confusable",
+      "condition": "confusable",
+      "wakes": [],
+      "rejections": [
+        "CONFUSABLE_REJECTED"
+      ],
+      "duration_s": 4.06,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 7.88
+    },
+    {
+      "id": "conf_0079",
+      "suite": "confusable",
+      "condition": "confusable",
+      "wakes": [],
+      "rejections": [
+        "CONFUSABLE_REJECTED"
+      ],
+      "duration_s": 3.868375,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.27
+    },
+    {
+      "id": "conf_0080",
+      "suite": "confusable",
+      "condition": "confusable",
+      "wakes": [],
+      "rejections": [
+        "CONFUSABLE_REJECTED"
+      ],
+      "duration_s": 3.8876875,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 7.97
+    },
+    {
+      "id": "conf_0081",
+      "suite": "confusable",
+      "condition": "confusable",
+      "wakes": [],
+      "rejections": [
+        "CONFUSABLE_REJECTED"
+      ],
+      "duration_s": 3.885,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 7.98
+    },
+    {
+      "id": "conf_0082",
+      "suite": "confusable",
+      "condition": "confusable",
+      "wakes": [],
+      "rejections": [
+        "CONFUSABLE_REJECTED"
+      ],
+      "duration_s": 3.604375,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 7.77
+    },
+    {
+      "id": "conf_0083",
+      "suite": "confusable",
+      "condition": "confusable",
+      "wakes": [],
+      "rejections": [
+        "CONFUSABLE_REJECTED"
+      ],
+      "duration_s": 3.9656875,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 7.82
+    },
+    {
+      "id": "conf_0084",
+      "suite": "confusable",
+      "condition": "confusable",
+      "wakes": [],
+      "rejections": [
+        "CONFUSABLE_REJECTED"
+      ],
+      "duration_s": 3.775,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 7.68
+    },
+    {
+      "id": "conf_0085",
+      "suite": "confusable",
+      "condition": "confusable",
+      "wakes": [],
+      "rejections": [
+        "CONFUSABLE_REJECTED"
+      ],
+      "duration_s": 3.796375,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 7.64
+    },
+    {
+      "id": "conf_0086",
+      "suite": "confusable",
+      "condition": "confusable",
+      "wakes": [],
+      "rejections": [
+        "CONFUSABLE_REJECTED"
+      ],
+      "duration_s": 3.978625,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.04
+    },
+    {
+      "id": "conf_0087",
+      "suite": "confusable",
+      "condition": "confusable",
+      "wakes": [],
+      "rejections": [
+        "CONFUSABLE_REJECTED",
+        "PARTIAL_MATCH"
+      ],
+      "duration_s": 4.065,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 7.87
+    },
+    {
+      "id": "conf_0088",
+      "suite": "confusable",
+      "condition": "confusable",
+      "wakes": [],
+      "rejections": [
+        "CONFUSABLE_REJECTED"
+      ],
+      "duration_s": 3.933125,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.15
+    },
+    {
+      "id": "conf_0089",
+      "suite": "confusable",
+      "condition": "confusable",
+      "wakes": [],
+      "rejections": [
+        "CONFUSABLE_REJECTED"
+      ],
+      "duration_s": 3.9409375,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.12
+    },
+    {
+      "id": "conf_0090",
+      "suite": "confusable",
+      "condition": "confusable",
+      "wakes": [],
+      "rejections": [
+        "CONFUSABLE_REJECTED"
+      ],
+      "duration_s": 4.03,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 7.94
+    },
+    {
+      "id": "conf_0091",
+      "suite": "confusable",
+      "condition": "confusable",
+      "wakes": [],
+      "rejections": [
+        "CONFUSABLE_REJECTED"
+      ],
+      "duration_s": 3.830375,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 7.83
+    },
+    {
+      "id": "conf_0092",
+      "suite": "confusable",
+      "condition": "confusable",
+      "wakes": [],
+      "rejections": [
+        "CONFUSABLE_REJECTED"
+      ],
+      "duration_s": 4.059375,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 7.88
+    },
+    {
+      "id": "conf_0093",
+      "suite": "confusable",
+      "condition": "confusable",
+      "wakes": [],
+      "rejections": [
+        "CONFUSABLE_REJECTED"
+      ],
+      "duration_s": 3.92,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.16
+    },
+    {
+      "id": "conf_0094",
+      "suite": "confusable",
+      "condition": "confusable",
+      "wakes": [],
+      "rejections": [
+        "CONFUSABLE_REJECTED"
+      ],
+      "duration_s": 4.096125,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 7.81
+    },
+    {
+      "id": "conf_0095",
+      "suite": "confusable",
+      "condition": "confusable",
+      "wakes": [],
+      "rejections": [
+        "PARTIAL_MATCH"
+      ],
+      "duration_s": 3.6130625,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 7.75
+    },
+    {
+      "id": "conf_0096",
+      "suite": "confusable",
+      "condition": "confusable",
+      "wakes": [],
+      "rejections": [
+        "PARTIAL_MATCH"
+      ],
+      "duration_s": 3.75,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 7.73
+    },
+    {
+      "id": "conf_0097",
+      "suite": "confusable",
+      "condition": "confusable",
+      "wakes": [],
+      "rejections": [
+        "PARTIAL_MATCH"
+      ],
+      "duration_s": 3.412125,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 7.91
+    },
+    {
+      "id": "conf_0098",
+      "suite": "confusable",
+      "condition": "confusable",
+      "wakes": [],
+      "rejections": [
+        "PARTIAL_MATCH"
+      ],
+      "duration_s": 3.5935625,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.07
+    },
+    {
+      "id": "conf_0099",
+      "suite": "confusable",
+      "condition": "confusable",
+      "wakes": [],
+      "rejections": [
+        "PARTIAL_MATCH"
+      ],
+      "duration_s": 3.385,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 7.98
+    },
+    {
+      "id": "conf_0100",
+      "suite": "confusable",
+      "condition": "confusable",
+      "wakes": [],
+      "rejections": [
+        "PARTIAL_MATCH"
+      ],
+      "duration_s": 3.31975,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.13
+    },
+    {
+      "id": "conversation_01",
+      "suite": "conversation",
+      "condition": "conversation",
+      "wakes": [],
+      "rejections": [
+        "CONFUSABLE_REJECTED",
+        "CONFUSABLE_REJECTED",
+        "CONFUSABLE_REJECTED",
+        "CONFUSABLE_REJECTED",
+        "PARTIAL_MATCH",
+        "CONFUSABLE_REJECTED",
+        "CONFUSABLE_REJECTED"
+      ],
+      "duration_s": 495.1325,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.21
+    },
+    {
+      "id": "replay_ace_online_on",
+      "suite": "replay_control",
+      "condition": "self_playback",
+      "wakes": [],
+      "rejections": [
+        "PLAYBACK_SUPPRESSED"
+      ],
+      "duration_s": 4.555,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 48.52
+    },
+    {
+      "id": "replay_ace_online_off",
+      "suite": "replay_control",
+      "condition": "self_playback",
+      "wakes": [
+        {
+          "phrase": "ACE Online",
+          "monotonic_ms": 3320,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 50,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 930,
+          "capture_snr_db": 64.36,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:07:26.270Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 4.555,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.56
+    },
+    {
+      "id": "replay_ace_seven_on",
+      "suite": "replay_control",
+      "condition": "self_playback",
+      "wakes": [],
+      "rejections": [
+        "PLAYBACK_SUPPRESSED"
+      ],
+      "duration_s": 4.345,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 48.79
+    },
+    {
+      "id": "replay_ace_seven_off",
+      "suite": "replay_control",
+      "condition": "self_playback",
+      "wakes": [
+        {
+          "phrase": "ACE Seven",
+          "monotonic_ms": 3320,
+          "score": 1.0,
+          "min_word_score": 1.0,
+          "threshold": 0.8,
+          "detection_latency_ms": 200,
+          "preroll_ms": 2000,
+          "trigger_start_offset_ms": 930,
+          "capture_snr_db": 0.0,
+          "source": "file_benchmark",
+          "recording_type": "synthetic",
+          "timestamp_utc": "2026-12-28T21:07:29.024Z",
+          "schema_version": "1.0",
+          "event": "wake"
+        }
+      ],
+      "rejections": [],
+      "duration_s": 4.345,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.75
+    },
+    {
+      "id": "noise_01",
+      "suite": "noise",
+      "condition": "noise",
+      "wakes": [],
+      "rejections": [],
+      "new_wakes": 0,
+      "duration_s": 300.0,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.95,
+      "rss_mb": 207.95
+    },
+    {
+      "id": "noise_02",
+      "suite": "noise",
+      "condition": "noise",
+      "wakes": [],
+      "rejections": [],
+      "new_wakes": 0,
+      "duration_s": 300.0,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.77,
+      "rss_mb": 228.66
+    },
+    {
+      "id": "noise_03",
+      "suite": "noise",
+      "condition": "noise",
+      "wakes": [],
+      "rejections": [],
+      "new_wakes": 0,
+      "duration_s": 300.0,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 8.97,
+      "rss_mb": 246.97
+    },
+    {
+      "id": "noise_04",
+      "suite": "noise",
+      "condition": "noise",
+      "wakes": [],
+      "rejections": [],
+      "new_wakes": 0,
+      "duration_s": 300.0,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.84,
+      "rss_mb": 256.12
+    },
+    {
+      "id": "noise_05",
+      "suite": "noise",
+      "condition": "noise",
+      "wakes": [],
+      "rejections": [],
+      "new_wakes": 0,
+      "duration_s": 300.0,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.33,
+      "rss_mb": 256.12
+    },
+    {
+      "id": "noise_06",
+      "suite": "noise",
+      "condition": "noise",
+      "wakes": [],
+      "rejections": [],
+      "new_wakes": 0,
+      "duration_s": 300.0,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.8,
+      "rss_mb": 256.12
+    },
+    {
+      "id": "noise_07",
+      "suite": "noise",
+      "condition": "noise",
+      "wakes": [],
+      "rejections": [],
+      "new_wakes": 0,
+      "duration_s": 300.0,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 10.92,
+      "rss_mb": 256.12
+    },
+    {
+      "id": "noise_08",
+      "suite": "noise",
+      "condition": "noise",
+      "wakes": [],
+      "rejections": [],
+      "new_wakes": 0,
+      "duration_s": 300.0,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.65,
+      "rss_mb": 256.12
+    },
+    {
+      "id": "noise_09",
+      "suite": "noise",
+      "condition": "noise",
+      "wakes": [],
+      "rejections": [],
+      "new_wakes": 0,
+      "duration_s": 300.0,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.04,
+      "rss_mb": 256.12
+    },
+    {
+      "id": "noise_10",
+      "suite": "noise",
+      "condition": "noise",
+      "wakes": [],
+      "rejections": [],
+      "new_wakes": 0,
+      "duration_s": 300.0,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.57,
+      "rss_mb": 256.12
+    },
+    {
+      "id": "noise_11",
+      "suite": "noise",
+      "condition": "noise",
+      "wakes": [],
+      "rejections": [],
+      "new_wakes": 0,
+      "duration_s": 300.0,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 9.12,
+      "rss_mb": 256.12
+    },
+    {
+      "id": "noise_12",
+      "suite": "noise",
+      "condition": "noise",
+      "wakes": [],
+      "rejections": [],
+      "new_wakes": 0,
+      "duration_s": 300.0,
+      "source_type": "synthetic",
+      "cpu_single_core_pct": 10.39,
+      "rss_mb": 256.12
+    }
+  ]
+}

@@ -373,6 +373,43 @@ def test_self_playback_verdict_is_honest():
     assert wav.samples.size > 1600
 
 
+def test_monotonic_counters_survive_deque_wrap(tmp_path):
+    eng = WakeEngine(EngineConfig(model_dir=MODEL, history_maxlen=3))
+    eng.start_listening()
+    for _ in range(8):
+        eng.process_bytes(b"")
+    assert len(eng.rejections) == 3
+    assert eng.total_rejections == 8
+
+    path = synth("ace online", tmp_path / "online.wav")
+    clean = read_wav(path).samples
+    delay = 480
+    mic = np.zeros(clean.size + delay + 1600, dtype=np.int16)
+    echoed = (clean.astype(np.int32) * 0.4).astype(np.int16)
+    mic[delay : delay + echoed.size] = echoed
+    ref = np.zeros_like(mic)
+    ref[: clean.size] = clean
+
+    eng.reset_stream_state()
+    eng.start_listening()
+    before_wakes = eng.total_wakes
+    before_suppressed = eng.total_playback_suppressed
+    eng.set_playback_suppression(True)
+    eng.feed_wav_samples(mic, ref)
+    assert eng.total_wakes - before_wakes == 0
+    assert eng.total_playback_suppressed - before_suppressed >= 1
+    assert len(eng.wakes) <= 3
+
+    eng.reset_stream_state()
+    eng.start_listening()
+    before_wakes = eng.total_wakes
+    eng.set_playback_suppression(False)
+    eng.feed_wav_samples(clean)
+    assert eng.total_wakes - before_wakes >= 1
+    assert len(eng.wakes) <= 3
+    eng.close()
+
+
 def test_speex_aec_available():
     supp = PlaybackSuppressor(enabled=True)
     assert supp.speex_available is True

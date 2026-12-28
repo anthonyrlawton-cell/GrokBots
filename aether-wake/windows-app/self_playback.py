@@ -35,12 +35,20 @@ def list_input_devices() -> list[str]:
         devices.append("Linux CI / no live capture")
         return devices
     try:
-        names = _windows_capture_devices()
-        for name in names:
-            if name not in devices:
+        from wasapi_ctypes import list_capture_devices
+
+        for item in list_capture_devices():
+            name = item.get("name") or item.get("id")
+            if name and name not in devices:
                 devices.append(name)
     except Exception:
-        pass
+        try:
+            names = _windows_capture_devices()
+            for name in names:
+                if name not in devices:
+                    devices.append(name)
+        except Exception:
+            pass
     return devices
 
 

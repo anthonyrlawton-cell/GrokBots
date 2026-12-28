@@ -19,20 +19,17 @@ class WasapiUnavailable(RuntimeError):
 class WasapiSession:
     """Opt-in capture session. Constructing this class does not open devices."""
 
-    def __init__(self) -> None:
+    def __init__(self, device_name: str = "Default") -> None:
         self.mic_open = False
         self.loopback_open = False
         self.sample_rate = 16000
+        self.device_name = device_name or "Default"
         self._mic = None
         self._loop = None
 
     def open(self) -> None:
         if os.name != "nt":
             raise WasapiUnavailable("WASAPI is available only on Windows")
-        try:
-            import sounddevice as sd  # optional helper if present
-        except Exception:
-            sd = None
         # Prefer a ctypes WASAPI path so the app does not require paid SDKs.
         self._open_ctypes_wasapi()
 
@@ -40,9 +37,16 @@ class WasapiSession:
         # Device open is deferred to a dedicated Windows helper so Linux CI
         # never touches audio hardware. The helper is implemented with COM
         # IAudioClient / AUDCLNT_STREAMFLAGS_LOOPBACK.
-        from wasapi_ctypes import open_default_capture, open_default_loopback
+        from wasapi_ctypes import list_capture_devices, open_capture, open_default_loopback
 
-        self._mic = open_default_capture()
+        device_id = None
+        selected = (self.device_name or "Default").strip()
+        if selected and selected not in ("Default", "default"):
+            for item in list_capture_devices():
+                if item.get("name") == selected or item.get("id") == selected:
+                    device_id = item.get("id")
+                    break
+        self._mic = open_capture(device_id)
         self._loop = open_default_loopback()
         self.mic_open = True
         self.loopback_open = True

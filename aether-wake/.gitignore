@@ -10,6 +10,7 @@ assets/*.wav
 reports/*.json
 reports/*.md
 !reports/.gitkeep
+!reports/benchmark-synthetic-v1.json
 
 # Python
 __pycache__/

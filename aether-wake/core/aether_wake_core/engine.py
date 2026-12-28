@@ -113,6 +113,10 @@ class WakeEngine:
         maxlen = max(1, int(self.config.history_maxlen))
         self.wakes: deque[WakeEvent] = deque(maxlen=maxlen)
         self.rejections: deque[RejectionEvent] = deque(maxlen=maxlen)
+        self.total_wakes = 0
+        self.total_rejections = 0
+        self.total_playback_suppressed = 0
+        self.rejection_counts: dict[str, int] = {}
         self.status = "MIC OFF"
         self._load_vosk()
 
@@ -484,6 +488,7 @@ class WakeEngine:
             self.verifier.mark_wake(self.stream_ms, result.trigger_end_s)
             self.last_preroll = self.preroll.snapshot()
             self.wakes.append(event)
+            self.total_wakes += 1
             self.status = "WAKE DETECTED"
             if self.on_wake:
                 self.on_wake(event, self.last_preroll)
@@ -536,6 +541,10 @@ class WakeEngine:
             recording_type=self.config.recording_type,
         )
         self.rejections.append(event)
+        self.total_rejections += 1
+        self.rejection_counts[code] = self.rejection_counts.get(code, 0) + 1
+        if code == "PLAYBACK_SUPPRESSED":
+            self.total_playback_suppressed += 1
         if self.on_rejection:
             self.on_rejection(event)
 

@@ -81,11 +81,96 @@ def _vtbl(punk, index, restype, *argtypes):
     return func
 
 
+DEVICE_STATE_ACTIVE = 0x00000001
+STGM_READ = 0
+
+
+class PROPERTYKEY(Structure):
+    _fields_ = [("fmtid", GUID), ("pid", DWORD)]
+
+
+class PROPVARIANT(Structure):
+    _fields_ = [
+        ("vt", WORD),
+        ("wReserved1", WORD),
+        ("wReserved2", WORD),
+        ("wReserved3", WORD),
+        ("data", c_void_p),
+        ("pad", c_void_p),
+    ]
+
+
+def _create_enumerator():
+    ole32.CoInitializeEx(None, COINIT_MULTITHREADED)
+    enumerator = c_void_p()
+    clsid = GUID("{BCDE0395-E52F-467C-8E3D-C4579291692E}")
+    iid_enum = GUID("{A95664D2-9614-4F35-A746-DE8DB63617E6}")
+    hr = ole32.CoCreateInstance(byref(clsid), None, CLSCTX_ALL, byref(iid_enum), byref(enumerator))
+    if hr:
+        raise RuntimeError(f"CoCreateInstance MMDeviceEnumerator failed hr=0x{hr:08X}")
+    return enumerator
+
+
+def list_capture_devices() -> list[dict]:
+    """Return Windows capture endpoints as {id, name}. Empty on non-Windows."""
+    if os.name != "nt":
+        return []
+    enumerator = _create_enumerator()
+    devices: list[dict] = []
+    try:
+        collection = c_void_p()
+        enum_eps = _vtbl(enumerator, 3, HRESULT, c_int, DWORD, POINTER(c_void_p))
+        hr = enum_eps(enumerator, eCapture, DEVICE_STATE_ACTIVE, byref(collection))
+        if hr:
+            return devices
+        get_count = _vtbl(collection, 3, HRESULT, POINTER(c_uint32))
+        item = _vtbl(collection, 4, HRESULT, c_uint32, POINTER(c_void_p))
+        count = c_uint32(0)
+        get_count(collection, byref(count))
+        for i in range(int(count.value)):
+            dev = c_void_p()
+            if item(collection, i, byref(dev)):
+                continue
+            get_id = _vtbl(dev, 5, HRESULT, POINTER(c_wchar_p))
+            dev_id = c_wchar_p()
+            name = f"Capture {i}"
+            if get_id(dev, byref(dev_id)) == 0 and dev_id.value:
+                name = _device_friendly_name(dev) or dev_id.value
+                devices.append({"id": dev_id.value, "name": name})
+            release = _vtbl(dev, 2, c_long)
+            release(dev)
+        rel_col = _vtbl(collection, 2, c_long)
+        rel_col(collection)
+    finally:
+        rel_enum = _vtbl(enumerator, 2, c_long)
+        rel_enum(enumerator)
+    return devices
+
+
+def _device_friendly_name(device) -> str:
+    store = c_void_p()
+    open_store = _vtbl(device, 4, HRESULT, DWORD, POINTER(c_void_p))
+    if open_store(device, STGM_READ, byref(store)):
+        return ""
+    key = PROPERTYKEY()
+    key.fmtid = GUID("{A45C254E-DF1C-4EFD-8020-67D146A850E0}")
+    key.pid = 14
+    get_value = _vtbl(store, 5, HRESULT, POINTER(PROPERTYKEY), POINTER(PROPVARIANT))
+    pv = PROPVARIANT()
+    name = ""
+    if get_value(store, byref(key), byref(pv)) == 0 and pv.data:
+        name = c_wchar_p(pv.data).value or ""
+    rel_store = _vtbl(store, 2, c_long)
+    rel_store(store)
+    return name
+
+
 class WasapiStream:
-    def __init__(self, loopback: bool = False) -> None:
+    def __init__(self, loopback: bool = False, device_id: Optional[str] = None) -> None:
         if os.name != "nt":
             raise RuntimeError("WASAPI ctypes backend requires Windows")
         self.loopback = loopback
+        self.device_id = device_id
         self.sample_rate = 48000
         self.channels = 2
         self.bits = 32
@@ -106,10 +191,16 @@ class WasapiStream:
             raise RuntimeError(f"CoCreateInstance MMDeviceEnumerator failed hr=0x{hr:08X}")
 
         data_flow = eRender if self.loopback else eCapture
-        get_default = _vtbl(self._enumerator, 4, HRESULT, c_int, c_int, POINTER(c_void_p))
-        hr = get_default(self._enumerator, data_flow, eConsole, byref(self._device))
-        if hr:
-            raise RuntimeError(f"GetDefaultAudioEndpoint failed hr=0x{hr:08X}")
+        opened = False
+        if (not self.loopback) and self.device_id:
+            get_device = _vtbl(self._enumerator, 5, HRESULT, c_wchar_p, POINTER(c_void_p))
+            hr = get_device(self._enumerator, self.device_id, byref(self._device))
+            opened = hr == 0
+        if not opened:
+            get_default = _vtbl(self._enumerator, 4, HRESULT, c_int, c_int, POINTER(c_void_p))
+            hr = get_default(self._enumerator, data_flow, eConsole, byref(self._device))
+            if hr:
+                raise RuntimeError(f"GetDefaultAudioEndpoint failed hr=0x{hr:08X}")
 
         iid_client = GUID("{1CB9AD4C-DBFA-4c32-B178-C2F568A703B2}")
         activate = _vtbl(self._device, 3, HRESULT, POINTER(GUID), DWORD, c_void_p, POINTER(c_void_p))
@@ -237,6 +328,12 @@ class WasapiStream:
 
 def open_default_capture() -> WasapiStream:
     return WasapiStream(loopback=False)
+
+
+def open_capture(device_id: Optional[str] = None) -> WasapiStream:
+    if not device_id or device_id in ("Default", "default"):
+        return WasapiStream(loopback=False)
+    return WasapiStream(loopback=False, device_id=device_id)
 
 
 def open_default_loopback() -> WasapiStream:

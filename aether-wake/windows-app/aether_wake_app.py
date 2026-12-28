@@ -228,7 +228,7 @@ class AetherWakeApp:
             if os.name == "nt":
                 from wasapi_capture import WasapiSession
 
-                self.session = WasapiSession()
+                self.session = WasapiSession(device_name=self.selected_device)
                 self.session.open()
             else:
                 self.session = None
@@ -397,6 +397,7 @@ class AetherWakeApp:
         try:
             clip = read_wav(ensure_self_playback_clip()).samples
         except SelfPlaybackClipError as exc:
+            self._stop()
             self.state.mark_error(str(exc))
             self._set_status(STATUS_ERROR)
             self._append_event({"event": "rejection", "reason_code": "INVALID_AUDIO", "detail": str(exc)})
@@ -405,15 +406,14 @@ class AetherWakeApp:
         with self.engine_lock:
             if self.engine is None:
                 return
-            before_wakes = len(self.engine.wakes)
-            before_rejs = len(self.engine.rejections)
+            before_wakes = self.engine.total_wakes
+            before_suppressed = self.engine.total_playback_suppressed
             self.engine.set_playback_suppression(True)
             for i in range(0, mic.size, 320):
                 self.engine.process_frame(mic[i : i + 320], ref[i : i + 320])
             self.engine.flush()
-            new_wakes = len(self.engine.wakes) - before_wakes
-            new_rejs = list(self.engine.rejections)[before_rejs:]
-        suppressed = sum(1 for r in new_rejs if r.reason_code == "PLAYBACK_SUPPRESSED")
+            new_wakes = self.engine.total_wakes - before_wakes
+            suppressed = self.engine.total_playback_suppressed - before_suppressed
         passed, verdict = evaluate_self_playback_verdict(new_wakes, suppressed)
         if passed:
             self._set_status(STATUS_PLAYBACK)
