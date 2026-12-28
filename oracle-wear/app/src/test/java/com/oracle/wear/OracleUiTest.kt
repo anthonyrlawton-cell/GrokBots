@@ -1,0 +1,146 @@
+package com.oracle.wear
+
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.oracle.wear.haptic.RecordingHapticPlayer
+import com.oracle.wear.pairing.InMemoryPairingStore
+import com.oracle.wear.state.OracleController
+import com.oracle.wear.state.OraclePhase
+import com.oracle.wear.state.OracleUiModel
+import com.oracle.wear.transport.MockOracleTransport
+import com.oracle.wear.transport.PairingInfo
+import com.oracle.wear.ui.screens.OracleApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w192dp-h192dp-round")
+class OracleUiTest {
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun readyStateShowsTalkCtaAndAccessibleControls() {
+        val controller = controller()
+        val model = OracleUiModel(
+            phase = OraclePhase.READY,
+            paired = true,
+            connectionLabel = "Connected",
+            pairingInfo = PairingInfo("mock", "Mock Gateway (Simulated)", true),
+            liveAnnouncement = "ORACLE ready"
+        )
+        compose.setContent {
+            OracleApp(model = model, controller = controller, onTalkRequested = {})
+        }
+        compose.onNodeWithText("READY").assertIsDisplayed()
+        compose.onNodeWithText("Tap to Talk").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Tap to Talk")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithContentDescription("Mute speaker, currently unmuted")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithContentDescription("Volume, 70 percent")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithContentDescription("Bridge status: Connected. Double-tap for pairing and settings.")
+            .assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithContentDescription("ORACLE orb, ready").assertIsDisplayed()
+    }
+
+    @Test
+    fun listeningSpeakingAndErrorStatesRender() {
+        val controller = controller()
+        compose.setContent {
+            OracleApp(
+                model = OracleUiModel(
+                    phase = OraclePhase.LISTENING,
+                    paired = true,
+                    transcript = "Check my schedule today",
+                    liveAnnouncement = "Listening"
+                ),
+                controller = controller,
+                onTalkRequested = {}
+            )
+        }
+        compose.onNodeWithText("LISTENING").assertIsDisplayed()
+        compose.onNodeWithText("Stop").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Cancel listening without sending")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun errorStateShowsNoSilentReplayCopy() {
+        val controller = controller()
+        compose.setContent {
+            OracleApp(
+                model = OracleUiModel(
+                    phase = OraclePhase.ERROR,
+                    paired = true,
+                    connectionLabel = "Connected",
+                    errorTitle = "Connection lost",
+                    errorSubLabel = "Not resent automatically",
+                    lastUtteranceAvailable = true,
+                    reconnectedWhileError = true,
+                    liveAnnouncement = "Connection lost. Request not resent automatically."
+                ),
+                controller = controller,
+                onTalkRequested = {}
+            )
+        }
+        compose.onNodeWithText("ERROR").assertIsDisplayed()
+        compose.onNodeWithText("Connection lost").assertIsDisplayed()
+        compose.onNodeWithText("Not resent automatically").assertIsDisplayed()
+        compose.onNodeWithText("Retry").assertIsDisplayed()
+        compose.onNodeWithContentDescription("ORACLE orb, error").assertIsDisplayed()
+    }
+
+    @Test
+    fun speakingStateShowsStopSpeech() {
+        val controller = controller()
+        compose.setContent {
+            OracleApp(
+                model = OracleUiModel(
+                    phase = OraclePhase.SPEAKING,
+                    paired = true,
+                    responseText = "You have two meetings after 2 PM.",
+                    inlineText = "You have two meetings after 2 PM.",
+                    liveAnnouncement = "Speaking"
+                ),
+                controller = controller,
+                onTalkRequested = {}
+            )
+        }
+        compose.onNodeWithText("SPEAKING").assertIsDisplayed()
+        compose.onNodeWithText("Stop Speech").assertIsDisplayed()
+        compose.onNodeWithText("You have two meetings after 2 PM.").assertIsDisplayed()
+    }
+
+    private fun controller(): OracleController {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        return OracleController(
+            scope = scope,
+            transport = MockOracleTransport(scope, startPaired = true),
+            pairingStore = InMemoryPairingStore(),
+            mic = FakeMicCapture(),
+            speech = FakeSpeechPlayer(playDurationMs = 10),
+            haptics = RecordingHapticPlayer(),
+            volume = FakeVolumePort()
+        )
+    }
+}
