@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.oracle.wear.config.OracleConfig
 import com.oracle.wear.state.OraclePhase
@@ -30,25 +31,52 @@ fun OracleOrb(
     model: OracleUiModel,
     modifier: Modifier = Modifier
 ) {
-    val fps = model.orbFps
-    val animate = fps > 0
+    val needsSpin = model.orbFps > 0 &&
+        (model.phase == OraclePhase.CONNECTING || model.phase == OraclePhase.THINKING)
+    if (needsSpin) {
+        SpinningOracleOrb(model, modifier)
+    } else {
+        OracleOrbCanvas(model = model, rotation = 0f, animated = false, modifier = modifier)
+    }
+}
+
+@Composable
+private fun SpinningOracleOrb(
+    model: OracleUiModel,
+    modifier: Modifier = Modifier
+) {
     val transition = rememberInfiniteTransition(label = "orb")
     val spin by transition.animateFloat(
         initialValue = 0f,
-        targetValue = if (animate) 360f else 0f,
+        targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (fps >= 30) 1200 else 1500, easing = LinearEasing),
+            animation = tween(
+                durationMillis = if (model.orbFps >= 30) 1200 else 1500,
+                easing = LinearEasing
+            ),
             repeatMode = RepeatMode.Restart
         ),
         label = "spin"
     )
-    val rotation = if (animate) spin else 0f
+    OracleOrbCanvas(model = model, rotation = spin, animated = true, modifier = modifier)
+}
+
+@Composable
+private fun OracleOrbCanvas(
+    model: OracleUiModel,
+    rotation: Float,
+    animated: Boolean,
+    modifier: Modifier = Modifier
+) {
     val description = orbDescription(model)
 
     Canvas(
         modifier = modifier
-            .size(OracleConfig.ORB_MAX_DIAMETER_DP.dp)
-            .semantics { contentDescription = description }
+            .size(OracleConfig.ORB_IDLE_DIAMETER_DP.dp)
+            .semantics {
+                contentDescription = description
+                stateDescription = if (animated) "animated" else "static"
+            }
     ) {
         val cx = size.width / 2f
         val cy = size.height / 2f

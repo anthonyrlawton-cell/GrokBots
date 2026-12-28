@@ -53,6 +53,13 @@ class OracleAuditTest {
     }
 
     @Test
+    fun controllerDoesNotDependOnMockTransport() {
+        val controller = File(moduleRoot, "src/main/java/com/oracle/wear/state/OracleController.kt").readText()
+        assertFalse(controller.contains("MockOracleTransport"))
+        assertTrue(controller.contains("SimulationTransport"))
+    }
+
+    @Test
     fun noSecretsInTree() {
         val banned = listOf("api_key", "apikey", "Bearer ", "password=", "BEGIN PRIVATE KEY", "sk-")
         (kotlinSources() + File(moduleRoot, "src/main/AndroidManifest.xml")).forEach { file ->

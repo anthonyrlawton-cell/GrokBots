@@ -18,6 +18,7 @@
 | Unsigned APK | `app/build/outputs/apk/release/app-release-unsigned.apk` |
 | Artifact copy | `/opt/cursor/artifacts/oracle-wear-unsigned.apk` |
 | APK size | 1,958,711 bytes (~1.87 MiB), under the 12 MB proposal |
+| APK SHA-256 | `6ed30559dee5f73a07ad82d7dbd216c67d8d3c99c47c258ed8c86075811c2b77` |
 | Signing | Unsigned. `unzip -l` shows no `META-INF/*.RSA`, `*.DSA`, or `*.EC`. `apksigner verify` fails with missing `META-INF/MANIFEST.MF`. |
 | Package | `com.oracle.wear`, `versionName 1.0.0-m1` |
 | Permissions | `RECORD_AUDIO`, `VIBRATE`, plus the AndroidX `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` signature permission. No `INTERNET`. |
@@ -36,9 +37,9 @@ cd oracle-wear
 | Suite | Label | Tests | Failed | Skipped |
 |---|---|---|---|---|
 | `OracleControllerTest` | `[SIMULATED — Unit/Mock]` | 17 | 0 | 0 |
-| `OracleAuditTest` | `[SIMULATED — Unit/Mock]` | 4 | 0 | 0 |
-| `OracleUiTest` | `[SIMULATED — Robolectric UI]` | 4 | 0 | 0 |
-| **Total** | | **25** | **0** | **0** |
+| `OracleAuditTest` | `[SIMULATED — Unit/Mock]` | 5 | 0 | 0 |
+| `OracleUiTest` | `[SIMULATED — Robolectric UI]` | 9 | 0 | 0 |
+| **Total** | | **31** | **0** | **0** |
 
 Covered scenarios: MOCK-01 happy path 400 ms, MOCK-02 1500 ms, MOCK-03 cancel + stale discard + Stop Speech, MOCK-04 drop/reconnect with `sendUtterance` count remaining 1 until explicit Retry, MOCK-05 timeout -> `error`, MOCK-06 pair/unpair, MOCK-07 gateway error and empty speech.
 
@@ -81,18 +82,20 @@ Covered scenarios: MOCK-01 happy path 400 ms, MOCK-02 1500 ms, MOCK-03 cancel + 
 
 | Check | Label | Result |
 |---|---|---|
-| Touch targets `>= 48 dp` | `[SIMULATED — Robolectric UI]` | Talk, Mute, Volume, Cancel, Status/Bridge assert min 48 dp |
+| Touch targets `>= 48 dp` | `[SIMULATED — Robolectric UI]` | Talk, Mute, Volume, Cancel, Status/Bridge, Retry, Confirm Pair/Unpair assert min 48 dp |
+| `192 dp` InlineCopy room | `[SIMULATED — Robolectric UI]` | InlineCopy unclipped bounds height `>= 32 dp` for 1-line, 2-line, and ERROR copy |
+| Pair/Unpair confirm scroll | `[SIMULATED — Robolectric UI]` | Confirm screens use `ScalingLazyColumn` and scroll to action buttons |
 | TalkBack labels | `[SIMULATED — Robolectric UI]` | Orb, mute, volume, bridge, cancel labels present |
 | Live regions | code inspection + UI model | State announcements use polite / assertive live regions |
-| Reduced motion | `[SIMULATED — Unit/Mock]` | `orbFps == 0` while listening when reduced motion is on |
-| Rotary crown | code inspection | Primary/reader scroll and volume overlay consume rotary events |
-| Contrast | design tokens | Spec tokens used on `#000000`; not remeasured on hardware |
+| Reduced motion / 0 fps orb | `[SIMULATED — Robolectric UI]` | READY / DISCONNECTED / reduced-motion orbs report `static`; `waitForIdle` succeeds with no infinite transition |
+| Rotary crown | code inspection | Primary/reader/confirm scroll and volume overlay consume rotary events |
+| Contrast | design tokens | OFFLINE pill uses `#94A3B8` on `#161A20`; selected scenario uses black text on `#A78BFA` |
 
 ## Resource estimates (not device measurements)
 
 | Metric | Estimate | Notes |
 |---|---|---|
-| Unsigned APK | 1.87 MiB | Measured from the release artifact |
+| Unsigned APK | 1,958,711 bytes / SHA-256 `6ed30559dee5f73a07ad82d7dbd216c67d8d3c99c47c258ed8c86075811c2b77` | Measured from the rebuilt release artifact |
 | Idle RAM PSS | ~28–35 MB | Estimate for Compose Wear idle; **not** `dumpsys meminfo` |
 | Active RAM PSS listening/speaking | ~40–55 MB | Estimate; proposal budget 65 MB |
 | Ready / disconnected / error orb | 0 fps | Static canvas; no idle animation loop |

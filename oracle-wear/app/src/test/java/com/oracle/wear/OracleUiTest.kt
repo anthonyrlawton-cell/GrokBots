@@ -1,17 +1,24 @@
 package com.oracle.wear
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.oracle.wear.haptic.RecordingHapticPlayer
 import com.oracle.wear.pairing.InMemoryPairingStore
 import com.oracle.wear.state.OracleController
 import com.oracle.wear.state.OraclePhase
+import com.oracle.wear.state.OracleScreen
 import com.oracle.wear.state.OracleUiModel
 import com.oracle.wear.transport.MockOracleTransport
 import com.oracle.wear.transport.PairingInfo
@@ -19,6 +26,7 @@ import com.oracle.wear.ui.screens.OracleApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -60,6 +68,8 @@ class OracleUiTest {
         compose.onNodeWithContentDescription("Bridge status: Connected. Double-tap for pairing and settings.")
             .assertHeightIsAtLeast(48.dp)
         compose.onNodeWithContentDescription("ORACLE orb, ready").assertIsDisplayed()
+        assertInlineCopyRoom()
+        assertOrbStatic()
     }
 
     @Test
@@ -82,6 +92,7 @@ class OracleUiTest {
         compose.onNodeWithContentDescription("Cancel listening without sending")
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
+        assertInlineCopyRoom()
     }
 
     @Test
@@ -108,6 +119,12 @@ class OracleUiTest {
         compose.onNodeWithText("Not resent automatically").assertIsDisplayed()
         compose.onNodeWithText("Retry").assertIsDisplayed()
         compose.onNodeWithContentDescription("ORACLE orb, error").assertIsDisplayed()
+        compose.onNodeWithText("Connection lost").assertIsDisplayed()
+        compose.onNodeWithText("Not resent automatically").assertIsDisplayed()
+        assertInlineCopyRoom()
+        assertOrbStatic()
+        compose.onNodeWithContentDescription("Retry")
+            .assertHeightIsAtLeast(48.dp)
     }
 
     @Test
@@ -129,6 +146,132 @@ class OracleUiTest {
         compose.onNodeWithText("SPEAKING").assertIsDisplayed()
         compose.onNodeWithText("Stop Speech").assertIsDisplayed()
         compose.onNodeWithText("You have two meetings after 2 PM.").assertIsDisplayed()
+        assertInlineCopyRoom()
+        compose.onNodeWithText("You have two meetings after 2 PM.").assertIsDisplayed()
+    }
+
+    @Test
+    fun twoLineReadyPromptFitsWithoutClipping() {
+        val controller = controller()
+        compose.setContent {
+            OracleApp(
+                model = OracleUiModel(
+                    phase = OraclePhase.READY,
+                    paired = true,
+                    responseText = "You have two meetings after 2 PM.",
+                    inlineText = "You have two meetings after 2 PM.",
+                    liveAnnouncement = "ORACLE ready"
+                ),
+                controller = controller,
+                onTalkRequested = {}
+            )
+        }
+        compose.onNodeWithText("You have two meetings after 2 PM.").assertIsDisplayed()
+        assertInlineCopyRoom()
+        compose.onNodeWithContentDescription("Tap to Talk")
+            .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun disconnectedAndReducedMotionOrbsStayStatic() {
+        val controller = controller()
+        compose.setContent {
+            OracleApp(
+                model = OracleUiModel(
+                    phase = OraclePhase.DISCONNECTED,
+                    paired = false,
+                    reducedMotion = true,
+                    liveAnnouncement = "ORACLE unpaired"
+                ),
+                controller = controller,
+                onTalkRequested = {}
+            )
+        }
+        compose.onNodeWithText("OFFLINE").assertIsDisplayed()
+        assertOrbStatic()
+        compose.mainClock.autoAdvance = false
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        assertOrbStatic()
+    }
+
+    @Test
+    fun readyOrbDoesNotRunInfiniteAnimation() {
+        val controller = controller()
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            OracleApp(
+                model = OracleUiModel(
+                    phase = OraclePhase.READY,
+                    paired = true,
+                    liveAnnouncement = "ORACLE ready"
+                ),
+                controller = controller,
+                onTalkRequested = {}
+            )
+        }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        assertOrbStatic()
+    }
+
+    @Test
+    fun pairAndUnpairConfirmScreensAreScrollable() {
+        val controller = controller()
+        compose.setContent {
+            OracleApp(
+                model = OracleUiModel(
+                    phase = OraclePhase.DISCONNECTED,
+                    screen = OracleScreen.PAIR_CONFIRM,
+                    liveAnnouncement = "ORACLE unpaired"
+                ),
+                controller = controller,
+                onTalkRequested = {}
+            )
+        }
+        compose.onNodeWithTag("pair-confirm-list").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Confirm Pair").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Cancel pairing").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Confirm Pair")
+            .assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithContentDescription("Cancel pairing")
+            .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun unpairConfirmScreenIsScrollable() {
+        val controller = controller()
+        compose.setContent {
+            OracleApp(
+                model = OracleUiModel(
+                    phase = OraclePhase.READY,
+                    paired = true,
+                    screen = OracleScreen.UNPAIR_CONFIRM,
+                    liveAnnouncement = "ORACLE ready"
+                ),
+                controller = controller,
+                onTalkRequested = {}
+            )
+        }
+        compose.onNodeWithTag("unpair-confirm-list").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Confirm Unpair").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Cancel unpair").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Confirm Unpair")
+            .assertHeightIsAtLeast(48.dp)
+    }
+
+    private fun assertInlineCopyRoom() {
+        val bounds = compose.onNodeWithTag("inline-copy").getUnclippedBoundsInRoot()
+        assertTrue("InlineCopy height ${bounds.height} < 32.dp", bounds.height >= 32.dp)
+        compose.onNodeWithTag("inline-copy").assertIsDisplayed()
+    }
+
+    private fun assertOrbStatic() {
+        compose.onNode(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "static")
+        ).assertIsDisplayed()
     }
 
     private fun controller(): OracleController {

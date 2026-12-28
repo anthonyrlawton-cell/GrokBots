@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,6 +28,7 @@ import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -113,17 +115,16 @@ fun PrimaryVoiceScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .padding(horizontal = 10.dp, vertical = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             StatusPill(
                 label = model.pillLabel,
-                accent = phaseAccent(model.phase),
+                accent = phasePillAccent(model.phase),
                 muted = model.muted,
                 contentDescription = "Bridge status: ${model.connectionLabel}. Double-tap for pairing and settings.",
                 onClick = { controller.openBridge() }
             )
-            Spacer(Modifier.height(2.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -141,9 +142,11 @@ fun PrimaryVoiceScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .defaultMinSize(minHeight = 36.dp)
                     .padding(horizontal = 8.dp)
                     .clickable { controller.openReader() }
                     .verticalScroll(scroll)
+                    .testTag("inline-copy")
                     .semantics {
                         contentDescription = inlineDescription(model)
                     },
@@ -160,7 +163,6 @@ fun PrimaryVoiceScreen(
                 fill = ctaFill(model),
                 textColor = ctaText(model)
             )
-            Spacer(Modifier.height(6.dp))
         }
     }
 }
@@ -399,7 +401,7 @@ fun BridgeScreen(model: OracleUiModel, controller: OracleController) {
                         contentDescription = "Simulated scenario ${scenario.id} ${scenario.label}",
                         onClick = { controller.setMockScenario(scenario) },
                         fill = if (model.mockScenario == scenario) OracleColors.AccentThinking else OracleColors.SurfaceChip,
-                        textColor = OracleColors.TextPrimary
+                        textColor = if (model.mockScenario == scenario) Color.Black else OracleColors.TextPrimary
                     )
                 }
             }
@@ -418,79 +420,108 @@ fun BridgeScreen(model: OracleUiModel, controller: OracleController) {
 
 @Composable
 fun PairConfirmScreen(controller: OracleController) {
-    Column(
+    val listState = rememberScalingLazyListState()
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    ScalingLazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(OracleColors.BgCanvas)
-            .padding(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+            .padding(horizontal = 14.dp)
+            .onRotaryScrollEvent {
+                listState.dispatchRawDelta(it.verticalScrollPixels)
+                true
+            }
+            .focusRequester(focusRequester)
+            .focusable()
+            .testTag("pair-confirm-list"),
+        state = listState,
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(
-            "Pair Mock Bridge (Simulated)",
-            color = OracleColors.TextPrimary,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "Connects this watch as a thin voice client via your paired Android phone. No keys, secrets, or memories are stored on the watch.",
-            color = OracleColors.TextSecondary,
-            fontSize = 11.sp,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(10.dp))
-        OraclePrimaryButton(
-            label = "Confirm Pair",
-            contentDescription = "Confirm Pair",
-            onClick = { controller.confirmPair() },
-            fill = OracleColors.AccentReady,
-            textColor = Color(0xFF001018)
-        )
-        Spacer(Modifier.height(6.dp))
-        OraclePrimaryButton(
-            label = "Cancel",
-            contentDescription = "Cancel pairing",
-            onClick = { controller.closeOverlayScreen() },
-            fill = OracleColors.SurfaceChip,
-            textColor = OracleColors.TextPrimary
-        )
+        item {
+            Text(
+                "Pair Mock Bridge (Simulated)",
+                color = OracleColors.TextPrimary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center
+            )
+        }
+        item {
+            Text(
+                "Connects this watch as a thin voice client via your paired Android phone. No keys, secrets, or memories are stored on the watch.",
+                color = OracleColors.TextSecondary,
+                fontSize = 11.sp,
+                textAlign = TextAlign.Center
+            )
+        }
+        item {
+            OraclePrimaryButton(
+                label = "Confirm Pair",
+                contentDescription = "Confirm Pair",
+                onClick = { controller.confirmPair() },
+                fill = OracleColors.AccentReady,
+                textColor = Color(0xFF001018)
+            )
+        }
+        item {
+            OraclePrimaryButton(
+                label = "Cancel",
+                contentDescription = "Cancel pairing",
+                onClick = { controller.closeOverlayScreen() },
+                fill = OracleColors.SurfaceChip,
+                textColor = OracleColors.TextPrimary
+            )
+        }
     }
 }
 
 @Composable
 fun UnpairConfirmScreen(controller: OracleController) {
-    Column(
+    val listState = rememberScalingLazyListState()
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    ScalingLazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(OracleColors.BgCanvas)
-            .padding(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+            .padding(horizontal = 14.dp)
+            .onRotaryScrollEvent {
+                listState.dispatchRawDelta(it.verticalScrollPixels)
+                true
+            }
+            .focusRequester(focusRequester)
+            .focusable()
+            .testTag("unpair-confirm-list"),
+        state = listState,
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(
-            "Unpair from ORACLE Bridge? This clears local pairing trust and disconnects the watch.",
-            color = OracleColors.TextPrimary,
-            fontSize = 12.sp,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(10.dp))
-        OraclePrimaryButton(
-            label = "Unpair",
-            contentDescription = "Confirm Unpair",
-            onClick = { controller.confirmUnpair() },
-            fill = OracleColors.AccentStop,
-            textColor = Color.White
-        )
-        Spacer(Modifier.height(6.dp))
-        OraclePrimaryButton(
-            label = "Cancel",
-            contentDescription = "Cancel unpair",
-            onClick = { controller.closeOverlayScreen() },
-            fill = OracleColors.SurfaceChip,
-            textColor = OracleColors.TextPrimary
-        )
+        item {
+            Text(
+                "Unpair from ORACLE Bridge? This clears local pairing trust and disconnects the watch.",
+                color = OracleColors.TextPrimary,
+                fontSize = 12.sp,
+                textAlign = TextAlign.Center
+            )
+        }
+        item {
+            OraclePrimaryButton(
+                label = "Unpair",
+                contentDescription = "Confirm Unpair",
+                onClick = { controller.confirmUnpair() },
+                fill = OracleColors.AccentStop,
+                textColor = Color.White
+            )
+        }
+        item {
+            OraclePrimaryButton(
+                label = "Cancel",
+                contentDescription = "Cancel unpair",
+                onClick = { controller.closeOverlayScreen() },
+                fill = OracleColors.SurfaceChip,
+                textColor = OracleColors.TextPrimary
+            )
+        }
     }
 }
 
@@ -536,8 +567,8 @@ fun VolumeOverlay(model: OracleUiModel, controller: OracleController) {
     }
 }
 
-private fun phaseAccent(phase: OraclePhase): Color = when (phase) {
-    OraclePhase.DISCONNECTED -> OracleColors.StateDisconnected
+private fun phasePillAccent(phase: OraclePhase): Color = when (phase) {
+    OraclePhase.DISCONNECTED -> OracleColors.StateDisconnectedLabel
     OraclePhase.CONNECTING -> OracleColors.AccentConnecting
     OraclePhase.READY -> OracleColors.AccentReady
     OraclePhase.LISTENING -> OracleColors.AccentListening
@@ -545,6 +576,8 @@ private fun phaseAccent(phase: OraclePhase): Color = when (phase) {
     OraclePhase.SPEAKING -> OracleColors.AccentSpeaking
     OraclePhase.ERROR -> OracleColors.AccentError
 }
+
+private fun phaseAccent(phase: OraclePhase): Color = phasePillAccent(phase)
 
 private fun ctaFill(model: OracleUiModel): Color = when (model.phase) {
     OraclePhase.READY -> OracleColors.AccentReady

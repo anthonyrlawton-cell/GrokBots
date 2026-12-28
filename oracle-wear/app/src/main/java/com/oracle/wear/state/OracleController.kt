@@ -11,10 +11,10 @@ import com.oracle.wear.haptic.HapticCue
 import com.oracle.wear.haptic.HapticPlayer
 import com.oracle.wear.pairing.PairingStore
 import com.oracle.wear.transport.FailureCode
-import com.oracle.wear.transport.MockOracleTransport
 import com.oracle.wear.transport.MockScenario
 import com.oracle.wear.transport.OracleTransport
 import com.oracle.wear.transport.PairingInfo
+import com.oracle.wear.transport.SimulationTransport
 import com.oracle.wear.transport.TransportConnectionState
 import com.oracle.wear.transport.TransportEvent
 import kotlinx.coroutines.CoroutineScope
@@ -62,7 +62,7 @@ class OracleController(
     val debugLog = mutableListOf<String>()
 
     val sendUtteranceCount: Int
-        get() = (transport as? MockOracleTransport)?.sendUtteranceCount?.get()
+        get() = (transport as? SimulationTransport)?.sendUtteranceCount
             ?: _ui.value.sendUtteranceCount
 
     fun start() {
@@ -90,7 +90,7 @@ class OracleController(
             }
         }
         if (stored != null) {
-            (transport as? MockOracleTransport)?.restorePairing(stored)
+            (transport as? SimulationTransport)?.restorePairing(stored)
             _ui.update {
                 it.copy(
                     paired = true,
@@ -266,7 +266,7 @@ class OracleController(
     }
 
     fun setMockScenario(scenario: MockScenario) {
-        (transport as? MockOracleTransport)?.setScenario(scenario)
+        (transport as? SimulationTransport)?.setScenario(scenario)
         _ui.update { it.copy(mockScenario = scenario) }
     }
 
@@ -659,11 +659,13 @@ class OracleController(
                 val id = tracker.activeRequestId
                 tracker.markTerminal(id)
                 failActiveLocked(id, OracleConfig.COPY_CONNECTION_LOST, OracleConfig.COPY_NOT_RESENT)
+                if (!unpaired) scheduleReconnect(reset = true)
             }
             OraclePhase.THINKING -> {
                 val id = tracker.activeRequestId
                 if (id != null) transport.cancel(id)
                 failActiveLocked(id, OracleConfig.COPY_CONNECTION_LOST, OracleConfig.COPY_NOT_RESENT)
+                if (!unpaired) scheduleReconnect(reset = true)
             }
             OraclePhase.SPEAKING -> {
                 speech.stop()

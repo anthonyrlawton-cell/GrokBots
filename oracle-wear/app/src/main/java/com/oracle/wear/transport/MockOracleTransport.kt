@@ -26,7 +26,7 @@ class MockOracleTransport(
     initialScenario: MockScenario = MockScenario.HAPPY_PATH,
     startPaired: Boolean = false,
     private val handshakeDelayMs: Long = OracleConfig.MOCK_CONNECT_HANDSHAKE_MS
-) : OracleTransport {
+) : OracleTransport, SimulationTransport {
 
     override val transportLabel: String = OracleConfig.MOCK_BRIDGE_DISPLAY_NAME
     override val isSimulated: Boolean = true
@@ -46,10 +46,12 @@ class MockOracleTransport(
     val eventLog: SharedFlow<TransportEvent> = _events.asSharedFlow()
 
     @Volatile
-    var scenario: MockScenario = initialScenario
+    override var scenario: MockScenario = initialScenario
         private set
 
-    val sendUtteranceCount = AtomicInteger(0)
+    private val sendCount = AtomicInteger(0)
+    override val sendUtteranceCount: Int
+        get() = sendCount.get()
     val cancelCount = AtomicInteger(0)
     val sentRequestIds = mutableListOf<String>()
     val canceledRequestIds = mutableListOf<String>()
@@ -59,12 +61,12 @@ class MockOracleTransport(
     private val canceled = ConcurrentHashMap.newKeySet<String>()
     private var dropJob: Job? = null
 
-    fun setScenario(next: MockScenario) {
-        scenario = next
-        debugEvents += "scenario=${next.id}"
+    override fun setScenario(scenario: MockScenario) {
+        this.scenario = scenario
+        debugEvents += "scenario=${scenario.id}"
     }
 
-    fun restorePairing(info: PairingInfo) {
+    override fun restorePairing(info: PairingInfo) {
         _pairingInfo.value = info
         if (_connectionState.value == TransportConnectionState.UNPAIRED) {
             _connectionState.value = TransportConnectionState.DISCONNECTED
@@ -117,7 +119,7 @@ class MockOracleTransport(
     }
 
     override suspend fun sendUtterance(requestId: String, audioPcm16k: ByteArray): Result<Unit> {
-        sendUtteranceCount.incrementAndGet()
+        sendCount.incrementAndGet()
         sentRequestIds += requestId
         debugEvents += "sendUtterance:$requestId"
 

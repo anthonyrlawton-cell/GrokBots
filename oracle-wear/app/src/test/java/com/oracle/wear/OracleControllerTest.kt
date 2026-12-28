@@ -51,7 +51,7 @@ class OracleControllerTest {
         )
         assertEquals(OracleConfig.MOCK_RESPONSE, env.controller.ui.value.responseText)
         assertEquals(OracleConfig.MOCK_01_LATENCY_MS, env.controller.ui.value.lastLatencyMs)
-        assertEquals(1, env.transport.sendUtteranceCount.get())
+        assertEquals(1, env.transport.sendUtteranceCount)
         advanceUntilIdle()
         assertEquals(OraclePhase.READY, env.controller.ui.value.phase)
         assertEquals(OracleConfig.FPS_STATIC, env.controller.ui.value.orbFps)
@@ -116,16 +116,16 @@ class OracleControllerTest {
         runCurrent()
         assertEquals(OraclePhase.ERROR, env.controller.ui.value.phase)
         assertEquals(OracleConfig.COPY_NOT_RESENT, env.controller.ui.value.errorSubLabel)
-        assertEquals(1, env.transport.sendUtteranceCount.get())
+        assertEquals(1, env.transport.sendUtteranceCount)
         advanceTimeBy(OracleConfig.MOCK_04_RECONNECT_AFTER_MS + OracleConfig.MOCK_CONNECT_HANDSHAKE_MS + 50)
         runCurrent()
-        assertEquals(1, env.transport.sendUtteranceCount.get())
+        assertEquals(1, env.transport.sendUtteranceCount)
         assertEquals(OraclePhase.ERROR, env.controller.ui.value.phase)
         env.controller.onPrimaryCta()
         runCurrent()
         advanceTimeBy(20)
         runCurrent()
-        assertEquals(2, env.transport.sendUtteranceCount.get())
+        assertEquals(2, env.transport.sendUtteranceCount)
         assertNotEquals(env.transport.sentRequestIds[0], env.transport.sentRequestIds[1])
     }
 
@@ -179,7 +179,7 @@ class OracleControllerTest {
         runCurrent()
         assertEquals(OraclePhase.ERROR, empty.controller.ui.value.phase)
         assertEquals(OracleConfig.COPY_EMPTY, empty.controller.ui.value.errorTitle)
-        assertEquals(0, empty.transport.sendUtteranceCount.get())
+        assertEquals(0, empty.transport.sendUtteranceCount)
     }
 
     @Test
@@ -205,7 +205,7 @@ class OracleControllerTest {
         env.controller.onLeftFlank()
         runCurrent()
         assertEquals(OraclePhase.READY, env.controller.ui.value.phase)
-        assertEquals(0, env.transport.sendUtteranceCount.get())
+        assertEquals(0, env.transport.sendUtteranceCount)
         assertTrue(env.mic.abortCount >= 1)
     }
 
@@ -229,7 +229,7 @@ class OracleControllerTest {
         env.controller.onBackground()
         runCurrent()
         assertFalse(env.mic.isCapturing)
-        assertEquals(0, env.transport.sendUtteranceCount.get())
+        assertEquals(0, env.transport.sendUtteranceCount)
     }
 
     @Test

@@ -52,7 +52,7 @@ Microphone permission is requested on the first Talk tap, never at launch.
 
 ## Architecture
 
-- UI and `OracleController` depend only on `OracleTransport`.
+- UI and `OracleController` depend on `OracleTransport`. Optional simulated QA controls use `SimulationTransport`.
 - Milestone 1 binds in-process `MockOracleTransport` (zero network).
 - All `(proposal)` timings and budgets live in `OracleConfig`.
 - Pairing stores only a non-secret `pairingId` and `bridgeDisplayName`.

@@ -19,6 +19,7 @@ object OracleColors {
     val AccentWarn = Color(0xFFF59E0B)
     val AccentError = Color(0xFFF87171)
     val StateDisconnected = Color(0xFF64748B)
+    val StateDisconnectedLabel = Color(0xFF94A3B8)
     val OrbDarkCenter = Color(0xFF0D1117)
 }
 

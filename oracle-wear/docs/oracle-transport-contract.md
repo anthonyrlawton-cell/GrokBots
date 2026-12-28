@@ -4,7 +4,7 @@ This document is the replaceable boundary between the Wear OS thin client and an
 
 ## Role
 
-- UI and `OracleController` depend **only** on `com.oracle.wear.transport.OracleTransport`.
+- UI and `OracleController` depend on `com.oracle.wear.transport.OracleTransport`. Optional Milestone 1 QA controls use `SimulationTransport`; production adapters do not implement it.
 - Milestone 1 binds `MockOracleTransport`, an in-process simulated gateway.
 - Milestone 2+ may bind a Wear OS Data Layer phone-bridge adapter **after** the pending production contract is verified. This repository does not invent that protocol.
 
