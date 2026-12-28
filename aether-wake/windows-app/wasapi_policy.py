@@ -9,6 +9,7 @@ from typing import Any, Optional, Protocol
 
 import numpy as np
 
+from wasapi_decode import validate_mix_format
 from wasapi_errors import WasapiDeviceError
 
 DEFAULT_LABEL = "Default"
@@ -281,7 +282,18 @@ def open_endpoint(
         if step == "Activate":
             client = result
         elif step == "GetMixFormat":
-            mix = result
+            mix = dict(result or {})
+            mix["device_label"] = label
+            mix["device_id"] = device_id
+            mix["selected"] = selected
+            try:
+                validate_mix_format(mix, "GetMixFormat")
+            except WasapiDeviceError:
+                try:
+                    backend.release_partial(device, client, capture)
+                except Exception:
+                    pass
+                raise
         elif step == "GetService":
             capture = result
 

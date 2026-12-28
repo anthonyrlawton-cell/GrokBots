@@ -10,6 +10,8 @@ from typing import Any, Optional
 
 import numpy as np
 
+from wasapi_errors import AUDCLNT_E_UNSUPPORTED_FORMAT, WasapiDeviceError
+
 WAVE_FORMAT_PCM = 0x0001
 WAVE_FORMAT_IEEE_FLOAT = 0x0003
 WAVE_FORMAT_EXTENSIBLE = 0xFFFE
@@ -18,6 +20,28 @@ AUDCLNT_BUFFERFLAGS_SILENT = 0x00000002
 # KSDATAFORMAT_SUBTYPE_PCM / IEEE_FLOAT GUIDs in little-endian byte order.
 SUBTYPE_PCM = bytes.fromhex("0100000000001000800000aa00389b71")
 SUBTYPE_IEEE_FLOAT = bytes.fromhex("0300000000001000800000aa00389b71")
+
+
+def format_details(mix: dict) -> str:
+    tag = int(mix.get("format_tag") or 0)
+    subtype = mix.get("subtype") or "none"
+    return (
+        f"tag=0x{tag:04X} subformat={subtype} bits={mix.get('bits')} "
+        f"valid_bits={mix.get('valid_bits', mix.get('bits'))} "
+        f"block_align={mix.get('block_align')} channels={mix.get('channels')} "
+        f"rate={mix.get('sample_rate')}"
+    )
+
+
+def _raise_format(mix: dict, step: str) -> None:
+    raise WasapiDeviceError(
+        str(mix.get("device_label") or "Default"),
+        step,
+        AUDCLNT_E_UNSUPPORTED_FORMAT,
+        device_id=mix.get("device_id"),
+        selected=bool(mix.get("selected", True)),
+        extra=format_details(mix),
+    )
 
 
 def parse_mix_format_bytes(raw: bytes) -> dict:
@@ -29,31 +53,70 @@ def parse_mix_format_bytes(raw: bytes) -> dict:
     block_align = int.from_bytes(raw[12:14], "little")
     bits = int.from_bytes(raw[14:16], "little")
     cb_size = int.from_bytes(raw[16:18], "little")
+    valid_bits = bits
     is_float = format_tag == WAVE_FORMAT_IEEE_FLOAT
     subtype = None
+    subtype_known = format_tag in (WAVE_FORMAT_PCM, WAVE_FORMAT_IEEE_FLOAT)
     if format_tag == WAVE_FORMAT_EXTENSIBLE and cb_size >= 22 and len(raw) >= 40:
+        valid_bits = int.from_bytes(raw[18:20], "little") or bits
         subtype = raw[24:40]
         if subtype == SUBTYPE_IEEE_FLOAT:
             is_float = True
+            subtype_known = True
         elif subtype == SUBTYPE_PCM:
             is_float = False
-        elif bits == 32:
-            is_float = True
-    elif format_tag == WAVE_FORMAT_EXTENSIBLE and bits == 32:
-        is_float = True
-    if block_align <= 0:
-        block_align = max(1, channels * max(1, bits // 8))
+            subtype_known = True
+        else:
+            subtype_known = False
     return {
         "format_tag": format_tag,
         "channels": max(1, channels),
         "sample_rate": sample_rate or 48000,
         "block_align": block_align,
         "bits": bits,
+        "valid_bits": valid_bits,
         "cb_size": cb_size,
         "is_float": is_float,
         "subtype": subtype.hex() if subtype else None,
+        "subtype_known": subtype_known,
         "raw": raw,
     }
+
+
+def classify_mix_format(mix: dict) -> Optional[str]:
+    """Return a supported decoder name, or None if the format must be rejected."""
+    if mix.get("format_tag") == WAVE_FORMAT_EXTENSIBLE and not mix.get("subtype_known", False):
+        return None
+    channels = int(mix.get("channels") or 0)
+    bits = int(mix.get("bits") or 0)
+    valid_bits = int(mix.get("valid_bits") or bits)
+    block_align = int(mix.get("block_align") or 0)
+    is_float = bool(mix.get("is_float"))
+    if channels <= 0 or block_align <= 0 or block_align % channels != 0:
+        return None
+    container_bytes = block_align // channels
+    if is_float and bits == 32 and valid_bits in (0, 32) and container_bytes == 4:
+        return "float32"
+    if is_float:
+        return None
+    if bits == 16 and valid_bits in (0, 16) and container_bytes == 2:
+        return "pcm16"
+    if bits == 24 and valid_bits in (0, 24) and container_bytes == 3:
+        return "pcm24"
+    if bits == 32 and valid_bits == 24 and container_bytes == 4:
+        return "pcm24in32"
+    if bits == 32 and valid_bits in (0, 32) and container_bytes == 4:
+        return "pcm32"
+    if bits == 64 and valid_bits == 24 and container_bytes == 8:
+        return "pcm24in64"
+    return None
+
+
+def validate_mix_format(mix: dict, step: str = "GetMixFormat") -> str:
+    kind = classify_mix_format(mix)
+    if kind is None:
+        _raise_format(mix, step)
+    return kind
 
 
 def copy_capture_bytes(data_ptr: Any, nbytes: int) -> bytes:
@@ -68,6 +131,16 @@ def copy_capture_bytes(data_ptr: Any, nbytes: int) -> bytes:
     return bytes(cast(ptr, POINTER(c_ubyte * nbytes)).contents)
 
 
+def _pcm16_from_float(mono: np.ndarray) -> np.ndarray:
+    clean = np.nan_to_num(mono, nan=0.0, posinf=1.0, neginf=-1.0)
+    return np.clip(np.rint(clean * 32767.0), -32768, 32767).astype(np.int16)
+
+
+def _mix_channels(samples: np.ndarray, frames: int, channels: int) -> np.ndarray:
+    shaped = samples.reshape(frames, channels).astype(np.float64)
+    return shaped.mean(axis=1)
+
+
 def decode_wasapi_frames(
     raw: bytes,
     frames: int,
@@ -78,43 +151,46 @@ def decode_wasapi_frames(
     frames = int(frames)
     if frames <= 0:
         return np.zeros(0, dtype=np.int16)
+    kind = classify_mix_format(mix)
+    if kind is None:
+        _raise_format(mix, "decode")
     if int(flags) & AUDCLNT_BUFFERFLAGS_SILENT:
         return np.zeros(frames, dtype=np.int16)
 
-    channels = int(mix.get("channels") or 1)
-    bits = int(mix.get("bits") or 16)
-    is_float = bool(mix.get("is_float"))
-    expected = frames * channels * max(1, bits // 8)
+    channels = int(mix["channels"])
+    block_align = int(mix["block_align"])
+    expected = frames * block_align
     blob = raw[:expected] if raw else b""
     if len(blob) < expected:
         blob = blob + b"\x00" * (expected - len(blob))
 
-    if is_float and bits == 32:
-        samples = np.frombuffer(blob, dtype="<f4").reshape(-1, channels)
-        mono = samples.mean(axis=1)
-        return np.clip(np.rint(mono * 32767.0), -32768, 32767).astype(np.int16)
-    if bits == 16:
+    if kind == "float32":
+        samples = np.frombuffer(blob, dtype="<f4")
+        return _pcm16_from_float(_mix_channels(samples, frames, channels))
+    if kind == "pcm16":
         samples = np.frombuffer(blob, dtype="<i2")
-        if channels <= 1:
-            return samples.astype(np.int16).reshape(-1)
-        mixed = samples.reshape(-1, channels).astype(np.int32).mean(axis=1)
-        return np.clip(mixed, -32768, 32767).astype(np.int16)
-    if bits == 32 and not is_float:
-        samples = np.frombuffer(blob, dtype="<i4").astype(np.float64) / 65536.0
-        mono = samples.reshape(-1, channels).mean(axis=1)
+        mono = _mix_channels(samples, frames, channels)
         return np.clip(np.rint(mono), -32768, 32767).astype(np.int16)
-    if bits == 24:
+    if kind == "pcm32":
+        samples = np.frombuffer(blob, dtype="<i4").astype(np.float64) / 65536.0
+        mono = _mix_channels(samples, frames, channels)
+        return np.clip(np.rint(mono), -32768, 32767).astype(np.int16)
+    if kind in {"pcm24", "pcm24in32", "pcm24in64"}:
+        container_bytes = block_align // channels
+        valid_bits = int(mix.get("valid_bits") or 24)
+        shift = max(0, container_bytes * 8 - valid_bits)
         pcm = np.zeros(frames, dtype=np.int16)
-        width = channels * 3
         for i in range(frames):
             acc = 0
+            base = i * block_align
             for ch in range(channels):
-                off = i * width + ch * 3
-                val = int.from_bytes(blob[off : off + 3], "little", signed=True)
-                acc += val
+                off = base + ch * container_bytes
+                raw_val = int.from_bytes(blob[off : off + container_bytes], "little", signed=True)
+                acc += raw_val >> shift
             pcm[i] = int(np.clip(round((acc / channels) / 256.0), -32768, 32767))
         return pcm
-    return np.zeros(frames, dtype=np.int16)
+    _raise_format(mix, "decode")
+    return np.zeros(0, dtype=np.int16)
 
 
 def decode_capture_pointer(
@@ -123,8 +199,9 @@ def decode_capture_pointer(
     flags: int,
     mix: dict,
 ) -> np.ndarray:
-    channels = int(mix.get("channels") or 1)
-    bits = int(mix.get("bits") or 16)
-    nbytes = int(frames) * channels * max(1, bits // 8)
+    block_align = int(mix.get("block_align") or 0)
+    if block_align <= 0:
+        _raise_format(mix, "decode")
+    nbytes = int(frames) * block_align
     raw = b"" if (int(flags) & AUDCLNT_BUFFERFLAGS_SILENT) else copy_capture_bytes(data_ptr, nbytes)
     return decode_wasapi_frames(raw, frames, flags, mix)

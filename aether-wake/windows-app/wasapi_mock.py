@@ -38,7 +38,16 @@ class MockWasapiBackend:
         self._started = False
         self._packets: dict[int, int] = {}
         self.released: list[str] = []
-        self.mix = {"sample_rate": 16000, "channels": 1, "bits": 16, "is_float": False}
+        self.mix = {
+            "format_tag": 1,
+            "sample_rate": 16000,
+            "channels": 1,
+            "bits": 16,
+            "valid_bits": 16,
+            "block_align": 2,
+            "is_float": False,
+            "subtype_known": True,
+        }
 
     def create_enumerator(self) -> Any:
         return "enumerator"

@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from self_playback import list_input_device_choices
+from app_state import STATUS_ERROR, AppState
 from wasapi_capture import WasapiSession
 from wasapi_errors import AUDCLNT_E_DEVICE_INVALIDATED, WasapiDeviceError
 from wasapi_decode import AUDCLNT_BUFFERFLAGS_SILENT, decode_wasapi_frames, parse_mix_format_bytes
@@ -152,6 +153,7 @@ def test_float32_stereo_48k_converts_to_int16_mono_16k():
 
 def test_silent_buffer_flag_decodes_to_zeros():
     mix = parse_mix_format_bytes(build_extensible_float32_stereo_48k())
+    mix["subtype_known"] = True
     pcm = decode_wasapi_frames(b"\xff" * 64, 8, AUDCLNT_BUFFERFLAGS_SILENT, mix)
     assert pcm.size == 8
     assert np.all(pcm == 0)
@@ -183,6 +185,107 @@ def test_default_label_and_empty_id_still_open_default(monkeypatch):
     session.open()
     assert backend.default_opened is True
     session.close()
+
+
+def _pcm8_mix() -> dict:
+    raw = (
+        (1).to_bytes(2, "little")
+        + (1).to_bytes(2, "little")
+        + (16000).to_bytes(4, "little")
+        + (16000).to_bytes(4, "little")
+        + (1).to_bytes(2, "little")
+        + (8).to_bytes(2, "little")
+        + (0).to_bytes(2, "little")
+    )
+    return parse_mix_format_bytes(raw)
+
+
+def _unknown_subformat_mix() -> dict:
+    raw = bytearray(build_extensible_float32_stereo_48k())
+    raw[24:40] = bytes.fromhex("ffffffff00001000800000aa00389b71")
+    return parse_mix_format_bytes(bytes(raw))
+
+
+def test_8bit_format_raises_at_open():
+    backend = MockWasapiBackend()
+    backend.mix = _pcm8_mix()
+    session = WasapiSession(device_name=SELECTED_LABEL, device_id=SELECTED_ID, backend=backend)
+    with pytest.raises(WasapiDeviceError) as caught:
+        session.open()
+    err = caught.value
+    assert err.step == "GetMixFormat"
+    assert "bits=8" in err.detail()
+    assert SELECTED_LABEL in err.detail()
+    assert backend.default_opened is False
+    assert session.mic_open is False
+
+
+def test_unknown_extensible_subformat_raises_at_open():
+    backend = MockWasapiBackend()
+    backend.mix = _unknown_subformat_mix()
+    session = WasapiSession(device_name="Default", device_id="Default", backend=backend)
+    with pytest.raises(WasapiDeviceError) as caught:
+        session.open()
+    err = caught.value
+    assert err.step == "GetMixFormat"
+    assert "subformat=" in err.detail()
+    assert session.mic_open is False
+
+
+def test_padded_24in64_stereo_decodes_correctly():
+    mix = {
+        "format_tag": 0xFFFE,
+        "channels": 2,
+        "sample_rate": 16000,
+        "bits": 64,
+        "valid_bits": 24,
+        "block_align": 16,
+        "is_float": False,
+        "subtype_known": True,
+        "subtype": "0100000000001000800000aa00389b71",
+        "device_label": "Default",
+        "selected": False,
+    }
+    sample_24 = 0x123400
+    left = (sample_24 << 40).to_bytes(8, "little", signed=True)
+    right = (sample_24 << 40).to_bytes(8, "little", signed=True)
+    raw = (left + right) * 4
+    pcm = decode_wasapi_frames(raw, 4, 0, mix)
+    assert pcm.size == 4
+    expected = int(round(sample_24 / 256.0))
+    assert np.all(np.abs(pcm.astype(np.int32) - expected) <= 1)
+
+
+def test_nan_float_input_emits_no_warning():
+    import warnings
+
+    mix = parse_mix_format_bytes(build_extensible_float32_stereo_48k())
+    samples = np.array([np.nan, 0.25, np.nan, -0.25], dtype="<f4")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        pcm = decode_wasapi_frames(samples.tobytes(), 2, 0, mix)
+    assert pcm.size == 2
+    assert np.all(np.isfinite(pcm))
+
+
+def test_unsupported_format_surfaces_as_error_state():
+    backend = MockWasapiBackend()
+    backend.mix = _pcm8_mix()
+    session = WasapiSession(device_name=SELECTED_LABEL, device_id=SELECTED_ID, backend=backend)
+    state = AppState()
+    state.launch()
+    try:
+        session.open()
+        raise AssertionError("unsupported format must not open")
+    except WasapiDeviceError as exc:
+        state.mark_error(exc.detail())
+        detail = exc.detail()
+    assert state.status == STATUS_ERROR
+    assert state.listening is False
+    assert state.mic_open is False
+    assert "GetMixFormat" in detail
+    assert "bits=8" in detail
+    assert backend.default_opened is False
 
 
 def test_failed_open_releases_acquired_com_objects():

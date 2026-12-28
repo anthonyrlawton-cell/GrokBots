@@ -59,7 +59,41 @@ The engine loads `libspeexdsp.dll` or `speexdsp.dll`, or the path in `AETHER_SPE
 |---|---|---|---|
 | SpeexDSP 1.2.1 source `speexdsp-1.2.1.tar.gz` | `https://downloads.xiph.org/releases/speex/speexdsp-1.2.1.tar.gz` | 922,584 B | BSD-3-Clause |
 
-Build `libspeexdsp.dll` from that source on the laptop, or place a locally built DLL next to the app / on `PATH`. If the DLL is absent, SpeexDSP AEC is unavailable; the NCC / loopback-energy gate still runs, but the full AEC path is not the production configuration.
+Anthony already approved this source download and building SpeexDSP 1.2.1. The official **1.2.1** tarball and GitLab tag `SpeexDSP-1.2.1` ship **autotools** (`configure` / `Makefile.am`) and legacy `win32/VS2008` projects. They do **not** ship a `CMakeLists.txt`. CMake support landed after 1.2.1, so MSVC + CMake is not a reliable 1.2.1 path.
+
+**Recommended path: MSYS2 MinGW-w64 + the 1.2.1 `configure` script.** That is the toolchain that matches the released sources and produces the `libspeexdsp` DLL the app loads.
+
+Any toolchain component that is not already on the laptop is a **new download** and needs Anthony's **separate approval** before it is fetched.
+
+| Component | Already installed? | Official download | Download size | Installed size | License |
+|---|---|---|---|---|---|
+| MSYS2 x86_64 | `if exist C:\msys64\usr\bin\bash.exe (echo MSYS2 present) else (echo MSYS2 missing)` | `https://www.msys2.org/` installer `https://github.com/msys2/msys2-installer/releases/download/2026-12-16/msys2-x86_64-20261216.exe` | 81.4 MB | ~500 MB base | MSYS2 packaging; runtime based on Cygwin (LGPL-3.0+) |
+| MinGW-w64 GCC | MSYS2 MinGW64 shell: `pacman -Q mingw-w64-x86_64-gcc` and `gcc --version` | Installed from MSYS2: `pacman -S mingw-w64-x86_64-gcc` after MSYS2 is present. Package index: `https://packages.msys2.org/packages/mingw-w64-x86_64-gcc` | ~63 MB package; full GCC set ~70 MB | ~166 MB package; toolchain set ~488 MB | GPL-3.0-or-later WITH GCC-exception-3.1 |
+| MinGW-w64 make | MSYS2 MinGW64 shell: `pacman -Q mingw-w64-x86_64-make` and `mingw32-make --version` | `pacman -S mingw-w64-x86_64-make`. Package index: `https://packages.msys2.org/packages/mingw-w64-x86_64-make` | 0.12 MB | 0.35 MB | GPL-3.0-or-later |
+| SpeexDSP 1.2.1 source | `if exist C:\AetherWakeChallenge\downloads\speexdsp-1.2.1.tar.gz (echo source present)` | `https://downloads.xiph.org/releases/speex/speexdsp-1.2.1.tar.gz` | 922,584 B | ~4 MB unpacked | BSD-3-Clause |
+
+Not recommended for 1.2.1:
+- Visual Studio Build Tools + CMake (`https://aka.ms/vs/17/release/vs_BuildTools.exe`) — 1.2.1 has no official CMake project.
+- The bundled VS2008 solution — obsolete on current Windows SDKs.
+
+Build commands, after the approved toolchain is already installed. Run these in the **MSYS2 MinGW 64-bit** shell (`C:\msys64\mingw64.exe`):
+
+```bash
+mkdir -p /c/AetherWakeChallenge/build
+cd /c/AetherWakeChallenge/build
+tar -xf /c/AetherWakeChallenge/downloads/speexdsp-1.2.1.tar.gz
+cd speexdsp-1.2.1
+./configure --disable-examples --disable-static
+make
+ls -l libspeexdsp/.libs/*.dll
+cp libspeexdsp/.libs/libspeexdsp*.dll /c/AetherWakeChallenge/libspeexdsp.dll
+```
+
+Expected DLL output:
+- build artifact: `C:\AetherWakeChallenge\build\speexdsp-1.2.1\libspeexdsp\.libs\libspeexdsp.dll` or the libtool name `libspeexdsp-1.dll`
+- app path after the copy: `C:\AetherWakeChallenge\libspeexdsp.dll`
+
+This kit does not download MSYS2, GCC, make, or the SpeexDSP tarball.
 
 Tkinter is part of the official CPython Windows installer. No extra GUI package is required.
 
@@ -118,7 +152,7 @@ powershell -NoProfile -Command "Expand-Archive -Force C:\AetherWakeChallenge\dow
 
 Confirm `C:\AetherWakeChallenge\aether-wake\models\vosk-model-small-en-us-0.15\` exists.
 
-If you built SpeexDSP, set:
+After the SpeexDSP build above, set:
 
 ```bat
 set AETHER_SPEEXDSP_LIB=C:\AetherWakeChallenge\libspeexdsp.dll
@@ -223,6 +257,6 @@ Send back the three files under `C:\AetherWakeChallenge\results\`. Do not send m
 
 ## 5. What this kit does not do
 
-- It does not download Python, wheels, the Vosk model, or SpeexDSP.  
+- It does not download Python, wheels, the Vosk model, SpeexDSP, MSYS2, or a compiler.  
 - It does not claim production readiness.  
 - Linux CI status for this hardware challenge: **`[NOT RUN — Environment Limitation]`**.
