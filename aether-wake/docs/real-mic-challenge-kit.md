@@ -7,6 +7,8 @@ This document is the install and test procedure only. Helper scripts under `aeth
 
 Do not modify any existing Aether install, virtualenv, or project folder. Use a new isolated directory: `C:\AetherWakeChallenge\`.
 
+If setup copies files onto the laptop, they land under `C:\Users\<user>\` first. Manually move those files into `C:\AetherWakeChallenge\` before building or running the challenge. Do not leave the challenge tree under the user profile folder.
+
 ## 1. Exact download list
 
 Download these files yourself. Nothing in this repository fetches them automatically.
@@ -76,14 +78,22 @@ Not recommended for 1.2.1:
 - Visual Studio Build Tools + CMake (`https://aka.ms/vs/17/release/vs_BuildTools.exe`) — 1.2.1 has no official CMake project.
 - The bundled VS2008 solution — obsolete on current Windows SDKs.
 
-Build commands, after the approved toolchain is already installed. Run these in the **MSYS2 MinGW 64-bit** shell (`C:\msys64\mingw64.exe`):
+The `mingw-w64-x86_64-make` package installs `mingw32-make.exe`, not `make`. `./configure && make` fails unless `make` is available. Use the build-only shim below as the primary path. Configure must find a program named `make`.
+
+Build commands, after the approved toolchain is already installed. Run these in the **MSYS2 MinGW 64-bit** shell (`C:\msys64\mingw64.exe`). The PATH change stays inside that shell only:
 
 ```bash
+mkdir -p /c/AetherWakeChallenge/build/bin
+cp /c/msys64/mingw64/bin/mingw32-make.exe /c/AetherWakeChallenge/build/bin/make.exe
+export PATH="/c/AetherWakeChallenge/build/bin:$PATH"
+command -v make
+make --version
+
 mkdir -p /c/AetherWakeChallenge/build
 cd /c/AetherWakeChallenge/build
 tar -xf /c/AetherWakeChallenge/downloads/speexdsp-1.2.1.tar.gz
 cd speexdsp-1.2.1
-./configure --disable-examples --disable-static LDFLAGS="-static-libgcc -static"
+./configure --disable-examples --disable-static LDFLAGS="-static-libgcc"
 make
 mapfile -t dlls < <(find libspeexdsp/.libs -maxdepth 1 -type f -name 'libspeexdsp*.dll' | sort)
 if [ "${#dlls[@]}" -ne 1 ]; then
@@ -95,14 +105,18 @@ cp "${dlls[0]}" /c/AetherWakeChallenge/libspeexdsp.dll
 objdump -p /c/AetherWakeChallenge/libspeexdsp.dll | grep 'DLL Name' || true
 ```
 
-If a static MinGW runtime is not available, drop `LDFLAGS="-static-libgcc -static"` and instead copy the runtime DLLs next to the SpeexDSP DLL:
+Do **not** pass `-static`. That flag builds only `libspeexdsp.a` and prevents the DLL from linking. `LDFLAGS="-static-libgcc"` is the path that produced `libspeexdsp/.libs/libspeexdsp-1.dll` on the laptop. `objdump -p` on that DLL listed only `KERNEL32.dll` and `msvcrt.dll`, so `libgcc_s_seh-1.dll` and `libwinpthread-1.dll` were not needed.
+
+Alternative if the shim is not used: after `./configure`, run `mingw32-make` directly instead of `make`. Configure still needs `make` on PATH, so keep the shim as the primary path.
+
+Fallback only if `objdump -p` shows `libgcc_s_seh-1.dll` or `libwinpthread-1.dll`:
 
 ```bash
 cp /mingw64/bin/libgcc_s_seh-1.dll /c/AetherWakeChallenge/
 cp /mingw64/bin/libwinpthread-1.dll /c/AetherWakeChallenge/
 ```
 
-Then verify there are no unexpected MinGW runtime dependencies:
+Then verify dependencies:
 
 ```bash
 objdump -p /c/AetherWakeChallenge/libspeexdsp.dll | grep 'DLL Name'
@@ -110,12 +124,11 @@ objdump -p /c/AetherWakeChallenge/libspeexdsp.dll | grep 'DLL Name'
 ldd /c/AetherWakeChallenge/libspeexdsp.dll
 ```
 
-A static build must not list `libgcc_s_seh-1.dll` or `libwinpthread-1.dll`. A dynamic build must have those two DLLs beside `libspeexdsp.dll`.
-
 Expected DLL output:
-- build artifact: exactly one of `C:\AetherWakeChallenge\build\speexdsp-1.2.1\libspeexdsp\.libs\libspeexdsp.dll` or the libtool name `libspeexdsp-1.dll`
+- build artifact: `C:\AetherWakeChallenge\build\speexdsp-1.2.1\libspeexdsp\.libs\libspeexdsp-1.dll`
 - app path after the copy: `C:\AetherWakeChallenge\libspeexdsp.dll`
 - the copy step fails if the glob matches 0 files or more than 1 file
+- expected `objdump -p` DLL names for the recommended build: `KERNEL32.dll` and `msvcrt.dll` only
 
 This kit does not download MSYS2, GCC, make, or the SpeexDSP tarball.
 
