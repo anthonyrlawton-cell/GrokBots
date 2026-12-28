@@ -189,7 +189,7 @@ def test_aether_and_confusables_do_not_wake(tmp_path):
         path = synth(text, tmp_path / f"{text.replace(' ', '_')}.wav")
         eng = WakeEngine(EngineConfig(model_dir=MODEL))
         eng.feed_wav_samples(read_wav(path).samples)
-        assert eng.wakes == [], f"{text} produced wakes {eng.wakes}"
+        assert list(eng.wakes) == [], f"{text} produced wakes {list(eng.wakes)}"
         codes = {r.reason_code for r in eng.rejections}
         assert codes & {"CONFUSABLE_REJECTED", "PARTIAL_MATCH"}, f"{text} codes={codes}"
         eng.close()
@@ -198,26 +198,16 @@ def test_aether_and_confusables_do_not_wake(tmp_path):
 def test_cooldown_blocks_duplicate(tmp_path):
     path = synth("ace online", tmp_path / "online.wav")
     samples = read_wav(path).samples
-    doubled = np.concatenate([samples, samples])
+    # Keep the first utterance, then append the second phrase after a short gap
+    # so both real wakes would otherwise land inside the 1,500 ms cooldown.
+    first = samples[: int(3.25 * 16000)]
+    second = samples[int(2.00 * 16000) :]
+    gap = np.zeros(int(0.08 * 16000), dtype=np.int16)
+    combined = np.concatenate([first, gap, second])
     eng = WakeEngine(EngineConfig(model_dir=MODEL, cooldown_ms=1500))
-    eng.feed_wav_samples(doubled)
-    # Two utterances separated by pads may exceed cooldown; force a rapid second candidate.
-    eng.verifier.mark_wake(eng.stream_ms, 1.0)
-    from aether_wake_core.verifier import Candidate, WordSpan
-
-    loud = (0.2 * np.ones(3200) * 10000).astype(np.int16)
-    result = eng.verifier.verify(
-        Candidate(
-            "ace online",
-            [WordSpan("ace", 0.1, 0.4, 0.99), WordSpan("online", 0.41, 0.9, 0.99)],
-            eng.stream_ms + 200,
-        ),
-        loud,
-        eng.stream_ms + 200,
-        False,
-        True,
-    )
-    assert result.reason_code == "COOLDOWN_ACTIVE"
+    eng.feed_wav_samples(combined)
+    assert len(eng.wakes) == 1
+    assert any(r.reason_code == "COOLDOWN_ACTIVE" for r in eng.rejections)
     eng.close()
 
 
@@ -254,7 +244,7 @@ def test_playback_suppression_ncc_and_replay(tmp_path):
 
     eng = WakeEngine(EngineConfig(model_dir=MODEL, playback_suppression=True))
     eng.feed_wav_samples(mic, ref)
-    assert eng.wakes == []
+    assert list(eng.wakes) == []
     assert any(r.reason_code == "PLAYBACK_SUPPRESSED" for r in eng.rejections)
     eng.close()
 
@@ -329,6 +319,58 @@ def test_sensitivity_presets_and_phrase_toggles(engine):
     assert "ace seven" not in engine.grammar.phrases
     engine.set_phrases(True, True)
     assert "ace seven" in engine.grammar.phrases
+
+
+def test_bounded_history_deques(tmp_path):
+    eng = WakeEngine(EngineConfig(model_dir=MODEL, history_maxlen=3))
+    eng.start_listening()
+    for _ in range(8):
+        eng.process_bytes(b"")
+    assert eng.rejections.maxlen == 3
+    assert len(eng.rejections) == 3
+    path = synth("ace online", tmp_path / "online.wav")
+    samples = read_wav(path).samples
+    eng.wakes.clear()
+    for _ in range(4):
+        eng.reset_stream_state()
+        eng.feed_wav_samples(samples)
+    assert eng.wakes.maxlen == 3
+    assert len(eng.wakes) <= 3
+    eng.close()
+
+
+def test_recognizer_reused_across_flush_and_candidates(tmp_path):
+    eng = WakeEngine(EngineConfig(model_dir=MODEL))
+    rec_id = id(eng._rec)
+    first_id = id(eng._first_word_rec)
+    builds = eng.recognizer_rebuilds
+    path = synth("ace online", tmp_path / "online.wav")
+    eng.feed_wav_samples(read_wav(path).samples)
+    eng.flush()
+    assert id(eng._rec) == rec_id
+    assert id(eng._first_word_rec) == first_id
+    assert eng.recognizer_rebuilds == builds
+    eng.set_phrases(True, False)
+    assert eng.recognizer_rebuilds == builds + 1
+    eng.close()
+
+
+def test_self_playback_verdict_is_honest():
+    from self_playback import evaluate_self_playback_verdict, ensure_self_playback_clip
+
+    ok, status = evaluate_self_playback_verdict(0, 1)
+    assert ok is True
+    assert status == "PLAYBACK SUPPRESSED"
+    ok, status = evaluate_self_playback_verdict(1, 1)
+    assert ok is False
+    assert "FAILED" in status
+    ok, status = evaluate_self_playback_verdict(0, 0)
+    assert ok is False
+    clip = ensure_self_playback_clip()
+    assert clip.is_file()
+    wav = read_wav(clip)
+    assert wav.sample_rate == 16000
+    assert wav.samples.size > 1600
 
 
 def test_speex_aec_available():

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
@@ -52,6 +53,7 @@ class EngineConfig:
     recording_type: str = "synthetic"
     cooldown_ms: int = COOLDOWN_MS
     emit_diagnostics_every_frames: int = 5
+    history_maxlen: int = 500
 
 
 class WakeEngine:
@@ -74,8 +76,11 @@ class WakeEngine:
         self._vosk = None
         self._model = None
         self._rec = None
+        self._first_word_rec = None
         self.grammar: Optional[GrammarPlan] = None
         self._confusables: set[str] = set()
+        self.recognizer_rebuilds = 0
+        self._grammar_key: Optional[tuple[bool, bool]] = None
 
         self.frontend = FrontEnd()
         self.preroll = PreRollBuffer()
@@ -94,6 +99,8 @@ class WakeEngine:
         self.stream_samples = 0
         self.stream_ms = 0
         self._epoch_samples = 0
+        self._vosk_fed_samples = 0
+        self._timestamp_origin_samples = 0
         self._frames = 0
         self._last_reset_ms = 0
         self._reset_defer_until_ms = 0
@@ -103,8 +110,9 @@ class WakeEngine:
         self._last_handled_partial = ""
         self._suppress_latch_until_ms = 0
         self.last_preroll = np.zeros(0, dtype=np.int16)
-        self.wakes: list[WakeEvent] = []
-        self.rejections: list[RejectionEvent] = []
+        maxlen = max(1, int(self.config.history_maxlen))
+        self.wakes: deque[WakeEvent] = deque(maxlen=maxlen)
+        self.rejections: deque[RejectionEvent] = deque(maxlen=maxlen)
         self.status = "MIC OFF"
         self._load_vosk()
 
@@ -120,6 +128,7 @@ class WakeEngine:
         self._vosk = (Model, KaldiRecognizer)
         self._model = Model(str(model_dir))
         self._rebuild_recognizer()
+        self._ensure_first_word_recognizer()
 
     def _rebuild_recognizer(self) -> None:
         Model, KaldiRecognizer = self._vosk
@@ -133,10 +142,57 @@ class WakeEngine:
         rec.SetWords(True)
         rec.SetPartialWords(True)
         self._rec = rec
-        self._epoch_samples = self.stream_samples
+        self.recognizer_rebuilds += 1
+        self._grammar_key = (self.config.enable_ace_online, self.config.enable_ace_seven)
+        self._vosk_fed_samples = 0
+        self._timestamp_origin_samples = 0
+        self._reset_decoder_bookkeeping()
+
+    def _ensure_first_word_recognizer(self) -> None:
+        if self._first_word_rec is not None:
+            return
+        _, KaldiRecognizer = self._vosk
+        rec = KaldiRecognizer(
+            self._model,
+            SAMPLE_RATE,
+            json.dumps(["ace", "pace", "base", "case", "face", "grace", "[unk]"]),
+        )
+        rec.SetWords(True)
+        self._first_word_rec = rec
+
+    def _reset_decoder_bookkeeping(self) -> None:
+        # Vosk Reset()/FinalResult() do not rewind word timestamps; they stay
+        # cumulative from recognizer creation. Clip-relative time subtracts origin.
+        self._epoch_samples = self._timestamp_origin_samples
         self._last_partial = ""
         self._partial_stable_ms = 0
         self._last_handled_partial = ""
+
+    def _reset_decoder(self) -> None:
+        """Reuse the primary WFST. Rebuild only when phrase configuration changes."""
+        if self._rec is None:
+            self._rebuild_recognizer()
+            return
+        self._rec.Reset()
+        self._rec.SetWords(True)
+        self._rec.SetPartialWords(True)
+        self._reset_decoder_bookkeeping()
+
+    def reset_stream_state(self) -> None:
+        """Reset per-clip audio state without reconstructing the Kaldi WFST."""
+        self.preroll = PreRollBuffer()
+        self.frontend = FrontEnd()
+        self.suppressor.reset()
+        self.verifier.last_wake_ms = None
+        self.verifier.last_confirmed_end_s = None
+        self.stream_samples = 0
+        self.stream_ms = 0
+        self._frames = 0
+        self._last_reset_ms = 0
+        self._reset_defer_until_ms = 0
+        self._suppress_latch_until_ms = 0
+        self._timestamp_origin_samples = self._vosk_fed_samples
+        self._reset_decoder()
 
     def start_listening(self) -> None:
         self.listening = True
@@ -156,7 +212,9 @@ class WakeEngine:
         self.config.enable_ace_seven = ace_seven
         self.verifier.enable_ace_online = ace_online
         self.verifier.enable_ace_seven = ace_seven
-        self._rebuild_recognizer()
+        key = (ace_online, ace_seven)
+        if key != self._grammar_key:
+            self._rebuild_recognizer()
 
     def set_sensitivity(self, preset: str) -> None:
         self.config.sensitivity = preset
@@ -221,11 +279,12 @@ class WakeEngine:
         words = payload.get("result") or []
         if text:
             self._handle_hypothesis(text, words, flushed=True)
-        self._rebuild_recognizer()
+        self._reset_decoder()
 
     def close(self) -> None:
         self.suppressor.close()
         self._rec = None
+        self._first_word_rec = None
         self._model = None
 
     def _process_hop(self, hop: np.ndarray, ref_hop: Optional[np.ndarray]) -> None:
@@ -248,6 +307,7 @@ class WakeEngine:
             self.status = "LISTENING"
 
         accepted = bool(self._rec.AcceptWaveform(decoded.tobytes()))
+        self._vosk_fed_samples += int(decoded.size)
         best_text = self._best_path_partial()
         aligned = self._aligned_partial()
 
@@ -310,7 +370,7 @@ class WakeEngine:
             use_text = final_clean if final_clean in targets else cleaned
             self._handle_hypothesis(use_text, words, flushed=True)
             self._last_handled_partial = cleaned
-            self._rebuild_recognizer()
+            self._reset_decoder()
             return True
 
         confusable_two = cleaned in self._confusables and " " in cleaned and not cleaned.startswith("ace ")
@@ -319,7 +379,7 @@ class WakeEngine:
             words = payload.get("result") or []
             self._handle_hypothesis(cleaned, words, flushed=True)
             self._last_handled_partial = cleaned
-            self._rebuild_recognizer()
+            self._reset_decoder()
             return True
 
         ace_confusable = cleaned in {"ace offline", "ace eleven", "ace of spades"}
@@ -328,7 +388,7 @@ class WakeEngine:
             words = payload.get("result") or []
             self._handle_hypothesis(cleaned, words, flushed=True)
             self._last_handled_partial = cleaned
-            self._rebuild_recognizer()
+            self._reset_decoder()
             return True
 
         if standalone_confusable and self._partial_stable_ms >= 280:
@@ -341,12 +401,11 @@ class WakeEngine:
             words = payload.get("result") or []
             self._handle_hypothesis(text if text else cleaned, words, flushed=True)
             self._last_handled_partial = cleaned
-            self._rebuild_recognizer()
+            self._reset_decoder()
             return True
         return False
 
     def _after_utterance_boundary(self) -> None:
-        self._epoch_samples = self.stream_samples
         self._last_partial = ""
         self._partial_stable_ms = 0
         self._last_handled_partial = ""
@@ -361,7 +420,7 @@ class WakeEngine:
             if self.stream_ms < self._reset_defer_until_ms:
                 return
         self._rec.Reset()
-        self._epoch_samples = self.stream_samples
+        self._epoch_samples = self._timestamp_origin_samples
         self._last_reset_ms = self.stream_ms
         self._reset_defer_until_ms = 0
         self._last_partial = ""
@@ -373,8 +432,8 @@ class WakeEngine:
         spans = [
             WordSpan(
                 word=str(item.get("word", "")),
-                start_s=float(item.get("start", 0.0)) + (self._epoch_samples / SAMPLE_RATE),
-                end_s=float(item.get("end", 0.0)) + (self._epoch_samples / SAMPLE_RATE),
+                start_s=float(item.get("start", 0.0)) - (self._timestamp_origin_samples / SAMPLE_RATE),
+                end_s=float(item.get("end", 0.0)) - (self._timestamp_origin_samples / SAMPLE_RATE),
                 conf=float(item.get("conf", 0.0)),
             )
             for item in words_json
@@ -452,19 +511,16 @@ class WakeEngine:
         chunk = raw[rel_a:rel_b]
         if chunk.size < 160:
             return True
-        from vosk import KaldiRecognizer
-
-        rec = KaldiRecognizer(
-            self._model,
-            SAMPLE_RATE,
-            json.dumps(["ace", "pace", "base", "case", "face", "grace", "[unk]"]),
-        )
+        self._ensure_first_word_recognizer()
+        rec = self._first_word_rec
+        rec.Reset()
         rec.SetWords(True)
         pad = np.zeros(3200, dtype=np.int16)
         audio = np.concatenate([pad, chunk, pad])
         for i in range(0, audio.size, FRAME_SAMPLES):
             rec.AcceptWaveform(audio[i : i + FRAME_SAMPLES].tobytes())
         text = (json.loads(rec.FinalResult()).get("text") or "").strip()
+        rec.Reset()
         tokens = [tok for tok in text.split() if tok and tok != "[unk]"]
         if not tokens:
             return True

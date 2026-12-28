@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import statistics
 import sys
 import time
@@ -14,11 +15,12 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "core"))
+sys.path.insert(0, str(ROOT / "bench"))
 
 from aether_wake_core.engine import EngineConfig, WakeEngine  # noqa: E402
 from aether_wake_core.protocol import validate_wake_event  # noqa: E402
-from aether_wake_core.resources import ResourceMonitor  # noqa: E402
-from aether_wake_core.wav_io import InvalidAudioError, read_wav  # noqa: E402
+from aether_wake_core.wav_io import read_wav  # noqa: E402
+from resources import cpu_seconds, realtime_cpu_percent, rss_mb  # noqa: E402
 
 
 def percentile(values: list[float], p: float) -> float | None:
@@ -38,16 +40,18 @@ def percentile(values: list[float], p: float) -> float | None:
 def run_clip(engine: WakeEngine, samples: np.ndarray, ref: np.ndarray | None) -> tuple[list, list]:
     engine.wakes.clear()
     engine.rejections.clear()
-    engine.preroll = engine.preroll.__class__()
-    engine.frontend = engine.frontend.__class__()
-    engine.suppressor.reset()
-    engine.verifier.last_wake_ms = None
-    engine.verifier.last_confirmed_end_s = None
-    engine.stream_samples = 0
-    engine.stream_ms = 0
-    engine._rebuild_recognizer()
+    engine.reset_stream_state()
     engine.feed_wav_samples(samples, ref)
     return list(engine.wakes), list(engine.rejections)
+
+
+def stream_continuous(engine: WakeEngine, samples: np.ndarray) -> tuple[list, list]:
+    """Feed audio without reconstructing the WFST so rolling Reset() is exercised."""
+    before_wakes = len(engine.wakes)
+    before_rejs = len(engine.rejections)
+    engine.start_listening()
+    engine.feed_wav_samples(samples, None)
+    return list(engine.wakes)[before_wakes:], list(engine.rejections)[before_rejs:]
 
 
 def main() -> int:
@@ -68,10 +72,6 @@ def main() -> int:
     if args.model:
         cfg.model_dir = Path(args.model)
     engine = WakeEngine(cfg)
-    monitor = ResourceMonitor()
-    rss_start = monitor.rss_mb()
-    cpu_samples: list[float] = []
-    rss_samples: list[float] = [rss_start]
 
     suite_stats = {
         "positive": {"n": 0, "hits": 0, "by_condition": defaultdict(lambda: {"n": 0, "hits": 0}), "latencies": [], "preroll_ok": 0},
@@ -81,9 +81,16 @@ def main() -> int:
         "replay_control": {"on_wakes": 0, "off_wakes": 0, "on_suppressed": 0, "n_on": 0, "n_off": 0},
     }
     per_clip = []
-    t0 = time.perf_counter()
+    cpu_single_samples: list[float] = []
+    cpu_total_samples: list[float] = []
+    total_cpu_s = 0.0
+    total_audio_s = 0.0
+    wall0 = time.perf_counter()
 
-    for clip in clips:
+    non_noise = [c for c in clips if c.get("suite") != "noise"]
+    noise_clips = [c for c in clips if c.get("suite") == "noise"]
+
+    for clip in non_noise:
         wav = read_wav(base / clip["path"])
         ref = None
         suppression = True
@@ -94,11 +101,16 @@ def main() -> int:
         engine.set_playback_suppression(suppression)
         engine.config.recording_type = "synthetic" if clip.get("source_type") == "synthetic" else "real_human"
 
+        cpu0 = cpu_seconds()
         wakes, rejections = run_clip(engine, wav.samples, ref)
-        cpu_s, _, rss = monitor.sample()
-        cpu_samples.append(cpu_s)
-        rss_samples.append(rss)
+        cpu1 = cpu_seconds()
         duration_s = wav.samples.size / 16000.0
+        single, total = realtime_cpu_percent(cpu1 - cpu0, duration_s)
+        cpu_single_samples.append(single)
+        cpu_total_samples.append(total)
+        total_cpu_s += max(0.0, cpu1 - cpu0)
+        total_audio_s += duration_s
+
         rec = {
             "id": clip["id"],
             "suite": clip["suite"],
@@ -107,54 +119,64 @@ def main() -> int:
             "rejections": [r.reason_code for r in rejections],
             "duration_s": duration_s,
             "source_type": clip.get("source_type"),
+            "cpu_single_core_pct": round(single, 2),
         }
         per_clip.append(rec)
+        _accumulate_clip(clip, wakes, rejections, duration_s, rec, suite_stats)
 
-        if clip["suite"] == "positive":
-            suite_stats["positive"]["n"] += 1
-            cond = clip.get("condition") or "normal"
-            suite_stats["positive"]["by_condition"][cond]["n"] += 1
-            expected = clip.get("expected_phrase")
-            hit = any(w.phrase == expected for w in wakes)
-            if hit:
-                suite_stats["positive"]["hits"] += 1
-                suite_stats["positive"]["by_condition"][cond]["hits"] += 1
-                matched = next(w for w in wakes if w.phrase == expected)
-                phrase_end = clip.get("phrase_end_ms")
-                if phrase_end is not None:
-                    suite_stats["positive"]["latencies"].append(max(0, matched.monotonic_ms - int(phrase_end)))
-                if matched.preroll_ms >= 1500 and matched.trigger_start_offset_ms >= 0:
-                    suite_stats["positive"]["preroll_ok"] += 1
-                errs = validate_wake_event(matched.to_dict())
-                if errs:
-                    rec["schema_errors"] = errs
-        elif clip["suite"] == "confusable":
-            suite_stats["confusable"]["n"] += 1
-            if wakes:
-                suite_stats["confusable"]["false_accepts"] += len(wakes)
-            for r in rejections:
-                suite_stats["confusable"]["reason_counts"][r.reason_code] += 1
-        elif clip["suite"] == "conversation":
-            suite_stats["conversation"]["n"] += 1
-            suite_stats["conversation"]["false_accepts"] += len(wakes)
-            suite_stats["conversation"]["seconds"] += duration_s
-        elif clip["suite"] == "noise":
-            suite_stats["noise"]["n"] += 1
-            suite_stats["noise"]["false_accepts"] += len(wakes)
-            suite_stats["noise"]["seconds"] += duration_s
-        elif clip["suite"] == "replay_control":
-            if suppression:
-                suite_stats["replay_control"]["n_on"] += 1
-                suite_stats["replay_control"]["on_wakes"] += len(wakes)
-                suite_stats["replay_control"]["on_suppressed"] += sum(
-                    1 for r in rejections if r.reason_code == "PLAYBACK_SUPPRESSED"
-                )
-            else:
-                suite_stats["replay_control"]["n_off"] += 1
-                suite_stats["replay_control"]["off_wakes"] += len(wakes)
+    # Continuous 1-hour negative noise challenge on one persistent engine.
+    engine.set_playback_suppression(True)
+    engine.reset_stream_state()
+    engine.wakes.clear()
+    engine.rejections.clear()
+    engine.start_listening()
+    rss_start = rss_mb()
+    rss_peak = rss_start
+    rss_mid = rss_start
+    noise_audio_s = sum(read_wav(base / c["path"]).samples.size / 16000.0 for c in noise_clips)
+    noise_seen_s = 0.0
+    mid_target = noise_audio_s / 2.0
+    noise_cpu0 = cpu_seconds()
 
-    elapsed = time.perf_counter() - t0
-    rss_end = monitor.rss_mb()
+    for clip in noise_clips:
+        wav = read_wav(base / clip["path"])
+        cpu0 = cpu_seconds()
+        wakes, rejections = stream_continuous(engine, wav.samples)
+        cpu1 = cpu_seconds()
+        duration_s = wav.samples.size / 16000.0
+        single, total = realtime_cpu_percent(cpu1 - cpu0, duration_s)
+        cpu_single_samples.append(single)
+        cpu_total_samples.append(total)
+        total_cpu_s += max(0.0, cpu1 - cpu0)
+        total_audio_s += duration_s
+        noise_seen_s += duration_s
+        rss_now = rss_mb()
+        rss_peak = max(rss_peak, rss_now)
+        if rss_mid == rss_start and noise_seen_s >= mid_target:
+            rss_mid = rss_now
+        rec = {
+            "id": clip["id"],
+            "suite": "noise",
+            "condition": clip.get("condition"),
+            "wakes": [w.to_dict() for w in wakes],
+            "rejections": [r.reason_code for r in rejections],
+            "duration_s": duration_s,
+            "source_type": clip.get("source_type"),
+            "cpu_single_core_pct": round(single, 2),
+            "rss_mb": round(rss_now, 2),
+        }
+        per_clip.append(rec)
+        suite_stats["noise"]["n"] += 1
+        suite_stats["noise"]["false_accepts"] += len(wakes)
+        suite_stats["noise"]["seconds"] += duration_s
+
+    noise_cpu1 = cpu_seconds()
+    rss_end = rss_mb()
+    rss_peak = max(rss_peak, rss_end)
+    if rss_mid == rss_start:
+        rss_mid = rss_end
+
+    elapsed = time.perf_counter() - wall0
     pos = suite_stats["positive"]
     recall = 100.0 * pos["hits"] / pos["n"] if pos["n"] else 0.0
     neg_fa = (
@@ -170,6 +192,9 @@ def main() -> int:
     fa_per_hr = (neg_fa / neg_seconds) * 3600.0 if neg_seconds else 0.0
     lat = pos["latencies"]
     preroll_rate = 100.0 * pos["preroll_ok"] / pos["hits"] if pos["hits"] else 0.0
+    avg_single, avg_total = realtime_cpu_percent(total_cpu_s, total_audio_s)
+    noise_single, noise_total = realtime_cpu_percent(noise_cpu1 - noise_cpu0, noise_audio_s)
+    wall_rtf = (elapsed / total_audio_s) if total_audio_s else 0.0
 
     by_cond = {}
     for cond, st in pos["by_condition"].items():
@@ -194,14 +219,27 @@ def main() -> int:
             "max": None if not lat else round(max(lat), 1),
         },
         "cpu_percent": {
-            "avg": round(float(statistics.mean(cpu_samples)), 2) if cpu_samples else 0.0,
-            "peak": round(float(max(cpu_samples)), 2) if cpu_samples else 0.0,
+            "metric": "real_time_streaming_cpu_percent = 100 * cpu_seconds / audio_duration_seconds",
+            "single_core_eq_avg": round(avg_single, 2),
+            "single_core_eq_peak": round(float(max(cpu_single_samples)), 2) if cpu_single_samples else 0.0,
+            "total_multicore_avg": round(avg_total, 2),
+            "total_multicore_peak": round(float(max(cpu_total_samples)), 2) if cpu_total_samples else 0.0,
+            "noise_1h_single_core_eq": round(noise_single, 2),
+            "noise_1h_total_multicore": round(noise_total, 2),
+            "ncpu": os.cpu_count() or 1,
+        },
+        "offline_wall_clock": {
+            "elapsed_s": round(elapsed, 2),
+            "rtf": round(wall_rtf, 4),
+            "note": "Offline unpaced batch RTF is reported separately and is not real-time streaming CPU %.",
         },
         "ram_mb": {
+            "continuous_1h_noise": True,
             "start": round(rss_start, 2),
+            "mid": round(rss_mid, 2),
             "end": round(rss_end, 2),
-            "peak": round(float(max(rss_samples)), 2) if rss_samples else rss_end,
-            "delta": round(rss_end - rss_start, 2),
+            "peak": round(rss_peak, 2),
+            "delta_end_minus_start": round(rss_end - rss_start, 2),
         },
         "preroll_preservation_pct": round(preroll_rate, 2),
         "positive": {"n": pos["n"], "hits": pos["hits"], "by_condition": by_cond},
@@ -238,9 +276,53 @@ def main() -> int:
     return 0
 
 
+def _accumulate_clip(clip, wakes, rejections, duration_s, rec, suite_stats) -> None:
+    if clip["suite"] == "positive":
+        suite_stats["positive"]["n"] += 1
+        cond = clip.get("condition") or "normal"
+        suite_stats["positive"]["by_condition"][cond]["n"] += 1
+        expected = clip.get("expected_phrase")
+        hit = any(w.phrase == expected for w in wakes)
+        if hit:
+            suite_stats["positive"]["hits"] += 1
+            suite_stats["positive"]["by_condition"][cond]["hits"] += 1
+            matched = next(w for w in wakes if w.phrase == expected)
+            phrase_end = clip.get("phrase_end_ms")
+            if phrase_end is not None:
+                suite_stats["positive"]["latencies"].append(max(0, matched.monotonic_ms - int(phrase_end)))
+            if matched.preroll_ms >= 1500 and matched.trigger_start_offset_ms >= 0:
+                suite_stats["positive"]["preroll_ok"] += 1
+            errs = validate_wake_event(matched.to_dict())
+            if errs:
+                rec["schema_errors"] = errs
+    elif clip["suite"] == "confusable":
+        suite_stats["confusable"]["n"] += 1
+        if wakes:
+            suite_stats["confusable"]["false_accepts"] += len(wakes)
+        for r in rejections:
+            suite_stats["confusable"]["reason_counts"][r.reason_code] += 1
+    elif clip["suite"] == "conversation":
+        suite_stats["conversation"]["n"] += 1
+        suite_stats["conversation"]["false_accepts"] += len(wakes)
+        suite_stats["conversation"]["seconds"] += duration_s
+    elif clip["suite"] == "replay_control":
+        suppression = clip.get("suppression", "on") == "on"
+        if suppression:
+            suite_stats["replay_control"]["n_on"] += 1
+            suite_stats["replay_control"]["on_wakes"] += len(wakes)
+            suite_stats["replay_control"]["on_suppressed"] += sum(
+                1 for r in rejections if r.reason_code == "PLAYBACK_SUPPRESSED"
+            )
+        else:
+            suite_stats["replay_control"]["n_off"] += 1
+            suite_stats["replay_control"]["off_wakes"] += len(wakes)
+
+
 def render_md(report: dict) -> str:
+    cpu = report["cpu_percent"]
+    ram = report["ram_mb"]
     lines = [
-        f"# AETHER benchmark report",
+        "# AETHER benchmark report",
         "",
         f"**{report['banner']}**",
         "",
@@ -251,8 +333,17 @@ def render_md(report: dict) -> str:
         f"- False activations: {report['false_activations']} over {report['negative_hours']} h negative audio",
         f"- FA/hr: {report['fa_per_hr']}",
         f"- Latency p50/p95/max ms: {report['latency_ms']['p50']} / {report['latency_ms']['p95']} / {report['latency_ms']['max']}",
-        f"- CPU % avg/peak: {report['cpu_percent']['avg']} / {report['cpu_percent']['peak']}",
-        f"- RAM RSS MB start/end/peak: {report['ram_mb']['start']} / {report['ram_mb']['end']} / {report['ram_mb']['peak']}",
+        (
+            f"- Real-time CPU % single-core-eq avg/peak: {cpu['single_core_eq_avg']} / {cpu['single_core_eq_peak']}"
+        ),
+        (
+            f"- Real-time CPU % total multi-core avg/peak: {cpu['total_multicore_avg']} / {cpu['total_multicore_peak']}"
+        ),
+        (
+            f"- Continuous 1h noise RAM RSS MB start/mid/end/peak: "
+            f"{ram['start']} / {ram['mid']} / {ram['end']} / {ram['peak']}"
+        ),
+        f"- Offline wall-clock RTF (not streaming CPU %): {report['offline_wall_clock']['rtf']}",
         f"- Pre-roll preservation: {report['preroll_preservation_pct']}%",
         "",
         "## Suite 1 positives by condition",
@@ -268,7 +359,7 @@ def render_md(report: dict) -> str:
         "## Suite 3 conversation",
         f"- seconds: {report['conversation']['seconds']}, false accepts: {report['conversation']['false_accepts']}",
         "",
-        "## Suite 4 noise",
+        "## Suite 4 noise (continuous 1-hour stream)",
         f"- seconds: {report['noise']['seconds']}, false accepts: {report['noise']['false_accepts']}",
         "",
         "## Suite 5 replay control",

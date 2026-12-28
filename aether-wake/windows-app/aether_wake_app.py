@@ -12,6 +12,7 @@ import sys
 import threading
 import time
 import tkinter as tk
+from collections import deque
 from pathlib import Path
 from tkinter import ttk
 
@@ -24,7 +25,7 @@ sys.path.insert(0, str(ROOT / "windows-app"))
 from aether_wake_core.constants import SENSITIVITY_PRESETS  # noqa: E402
 from aether_wake_core.engine import EngineConfig, WakeEngine  # noqa: E402
 from aether_wake_core.ipc import LocalIpcBroadcaster  # noqa: E402
-from aether_wake_core.wav_io import read_wav, write_wav  # noqa: E402
+from aether_wake_core.wav_io import read_wav  # noqa: E402
 from app_state import (  # noqa: E402
     STATUS_ERROR,
     STATUS_LISTENING,
@@ -32,6 +33,13 @@ from app_state import (  # noqa: E402
     STATUS_PLAYBACK,
     STATUS_WAKE,
     AppState,
+)
+from self_playback import (  # noqa: E402
+    SelfPlaybackClipError,
+    build_replay_pair,
+    ensure_self_playback_clip,
+    evaluate_self_playback_verdict,
+    list_input_devices,
 )
 
 BG = "#0D1117"
@@ -44,21 +52,6 @@ CYAN = "#39C5CF"
 CRIMSON = "#F85149"
 
 
-def ensure_self_playback_clip() -> Path:
-    assets = ROOT / "assets"
-    assets.mkdir(parents=True, exist_ok=True)
-    path = assets / "self_playback_ace_online.wav"
-    if path.is_file():
-        return path
-    import subprocess
-
-    raw = assets / "_tts_raw.wav"
-    subprocess.check_call(["espeak-ng", "-v", "en-us", "-s", "140", "-w", str(raw), "ace online"])
-    subprocess.check_call(["sox", str(raw), "-r", "16000", "-c", "1", "-b", "16", str(path), "pad", "0.3", "0.5"])
-    raw.unlink(missing_ok=True)
-    return path
-
-
 class AetherWakeApp:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
@@ -69,8 +62,10 @@ class AetherWakeApp:
         self.session = None
         self.worker: threading.Thread | None = None
         self.stop_flag = threading.Event()
-        self.ui_q: queue.Queue = queue.Queue()
+        self.ui_q: queue.Queue = queue.Queue(maxsize=256)
+        self.engine_lock = threading.Lock()
         self.wake_hold_until = 0.0
+        self.selected_device = "Default"
         self._build()
         self.root.after(50, self._poll_ui)
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
@@ -136,6 +131,13 @@ class AetherWakeApp:
 
         extra = tk.Frame(controls, bg=BG)
         extra.pack(side="left", padx=8)
+        tk.Label(extra, text="Input device", bg=BG, fg=FG).pack(anchor="w")
+        self.device_var = tk.StringVar(value="Default")
+        self.device_combo = ttk.Combobox(
+            extra, textvariable=self.device_var, values=list_input_devices(), state="readonly", width=28
+        )
+        self.device_combo.pack(anchor="w", pady=(0, 6))
+        self.device_combo.bind("<<ComboboxSelected>>", self._device_changed)
         self.supp_var = tk.BooleanVar(value=True)
         tk.Checkbutton(
             extra, text="Self-playback suppression", variable=self.supp_var, command=self._supp_changed,
@@ -168,7 +170,7 @@ class AetherWakeApp:
         tk.Button(filt, text="Export JSONL", command=self._export_log, bg=BG, fg=FG).pack(side="right")
         self.log = tk.Listbox(right, bg=BG, fg=FG, font=("Consolas", 9))
         self.log.pack(fill="both", expand=True, padx=6, pady=6)
-        self._events: list[dict] = []
+        self._events: deque[dict] = deque(maxlen=400)
 
     def _thr_text(self) -> str:
         p = SENSITIVITY_PRESETS[self.sens_var.get()]
@@ -220,8 +222,9 @@ class AetherWakeApp:
                 recording_type="real_human",
             )
             self.engine = WakeEngine(cfg, on_wake=self._on_wake, on_rejection=self._on_rej, on_diagnostic=self._on_diag)
-            self.engine.start_listening()
-            self.engine.mic_open = True
+            with self.engine_lock:
+                self.engine.start_listening()
+                self.engine.mic_open = True
             if os.name == "nt":
                 from wasapi_capture import WasapiSession
 
@@ -248,9 +251,10 @@ class AetherWakeApp:
             self.session.close()
             self.session = None
         if self.engine:
-            self.engine.stop_listening()
-            self.engine.close()
-            self.engine = None
+            with self.engine_lock:
+                self.engine.stop_listening()
+                self.engine.close()
+                self.engine = None
         self.ipc.stop()
         self.state.stop_listening()
         self.toggle_btn.configure(text="Start Listening", bg=EMERALD)
@@ -270,18 +274,33 @@ class AetherWakeApp:
                 time.sleep(0.02)
             if self.engine is None:
                 break
-            self.engine.process_frame(mic, ref)
+            with self.engine_lock:
+                if self.engine is not None:
+                    self.engine.process_frame(mic, ref)
+
+    def _enqueue_ui(self, item) -> None:
+        try:
+            self.ui_q.put_nowait(item)
+        except queue.Full:
+            try:
+                self.ui_q.get_nowait()
+            except queue.Empty:
+                pass
+            try:
+                self.ui_q.put_nowait(item)
+            except queue.Full:
+                pass
 
     def _on_wake(self, event, preroll) -> None:
-        self.ui_q.put(("wake", event.to_dict()))
+        self._enqueue_ui(("wake", event.to_dict()))
         self.ipc.publish(event.to_dict())
         print(event.to_json(), flush=True)
 
     def _on_rej(self, event) -> None:
-        self.ui_q.put(("rej", event.to_dict()))
+        self._enqueue_ui(("rej", event.to_dict()))
 
     def _on_diag(self, frame) -> None:
-        self.ui_q.put(("diag", frame.to_dict()))
+        self._enqueue_ui(("diag", frame.to_dict()))
 
     def _poll_ui(self) -> None:
         try:
@@ -340,21 +359,30 @@ class AetherWakeApp:
             self.var_seven.set(self.state.ace_seven)
             return
         if self.engine:
-            self.engine.set_phrases(self.state.ace_online, self.state.ace_seven)
+            with self.engine_lock:
+                if self.engine is not None:
+                    self.engine.set_phrases(self.state.ace_online, self.state.ace_seven)
 
     def _sens_changed(self) -> None:
         self.state.set_sensitivity(self.sens_var.get())
         self.thr_lbl.configure(text=self._thr_text())
         if self.engine:
-            self.engine.set_sensitivity(self.state.sensitivity)
+            with self.engine_lock:
+                if self.engine is not None:
+                    self.engine.set_sensitivity(self.state.sensitivity)
 
     def _supp_changed(self) -> None:
         self.state.suppression_enabled = bool(self.supp_var.get())
         if self.engine:
-            self.engine.set_playback_suppression(self.state.suppression_enabled)
+            with self.engine_lock:
+                if self.engine is not None:
+                    self.engine.set_playback_suppression(self.state.suppression_enabled)
         self.control_warn.configure(
             text="" if self.state.suppression_enabled else "[CONTROL MODE: SUPPRESSION OFF]"
         )
+
+    def _device_changed(self, _event=None) -> None:
+        self.selected_device = self.device_var.get() or "Default"
 
     def _test_self_playback(self) -> None:
         if not self.state.listening or self.engine is None:
@@ -366,29 +394,45 @@ class AetherWakeApp:
                 }
             )
             return
-        clip = read_wav(ensure_self_playback_clip()).samples
-        # Simulated acoustic path: delayed/attenuated copy as mic, original as playback ref.
-        delay = 480  # 30 ms
-        mic = np.zeros(clip.size + delay + 1600, dtype=np.int16)
-        attenuated = (clip.astype(np.int32) * 0.35).astype(np.int16)
-        mic[delay : delay + attenuated.size] = attenuated
-        ref = np.zeros_like(mic)
-        ref[: clip.size] = clip
-        before = len(self.engine.wakes)
-        self.engine.set_playback_suppression(True)
-        for i in range(0, mic.size, 320):
-            self.engine.process_frame(mic[i : i + 320], ref[i : i + 320])
-        self.engine.flush()
-        after = len(self.engine.wakes)
-        suppressed = sum(1 for r in self.engine.rejections if r.reason_code == "PLAYBACK_SUPPRESSED")
-        self._set_status(STATUS_PLAYBACK)
-        self._append_event(
-            {
-                "event": "rejection",
-                "reason_code": "PLAYBACK_SUPPRESSED",
-                "detail": f"Test Self-Playback complete: wakes_emitted={after - before}, suppressed_logs={suppressed}",
-            }
-        )
+        try:
+            clip = read_wav(ensure_self_playback_clip()).samples
+        except SelfPlaybackClipError as exc:
+            self.state.mark_error(str(exc))
+            self._set_status(STATUS_ERROR)
+            self._append_event({"event": "rejection", "reason_code": "INVALID_AUDIO", "detail": str(exc)})
+            return
+        mic, ref = build_replay_pair(clip)
+        with self.engine_lock:
+            if self.engine is None:
+                return
+            before_wakes = len(self.engine.wakes)
+            before_rejs = len(self.engine.rejections)
+            self.engine.set_playback_suppression(True)
+            for i in range(0, mic.size, 320):
+                self.engine.process_frame(mic[i : i + 320], ref[i : i + 320])
+            self.engine.flush()
+            new_wakes = len(self.engine.wakes) - before_wakes
+            new_rejs = list(self.engine.rejections)[before_rejs:]
+        suppressed = sum(1 for r in new_rejs if r.reason_code == "PLAYBACK_SUPPRESSED")
+        passed, verdict = evaluate_self_playback_verdict(new_wakes, suppressed)
+        if passed:
+            self._set_status(STATUS_PLAYBACK)
+            self._append_event(
+                {
+                    "event": "rejection",
+                    "reason_code": "PLAYBACK_SUPPRESSED",
+                    "detail": f"{verdict}: wakes_emitted={new_wakes}, suppressed_logs={suppressed}",
+                }
+            )
+        else:
+            self._set_status(STATUS_ERROR)
+            self._append_event(
+                {
+                    "event": "self_playback_result",
+                    "passed": False,
+                    "detail": f"{verdict}: wakes_emitted={new_wakes}, suppressed_logs={suppressed}",
+                }
+            )
 
     def _on_close(self) -> None:
         if self.state.listening:
