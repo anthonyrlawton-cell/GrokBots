@@ -134,7 +134,53 @@ Exact lists are recorded after commit. Every path is under `oracle-wear/`. No `.
 
 ### `git diff --name-only 5dd39e4eec56ab6620ac895ce211fdd2710e104c...HEAD`
 
-(filled after commit)
+```
+oracle-wear/.gitignore
+oracle-wear/README.md
+oracle-wear/app/build.gradle.kts
+oracle-wear/app/proguard-rules.pro
+oracle-wear/app/src/main/java/com/oracle/wear/config/OracleConfig.kt
+oracle-wear/app/src/main/java/com/oracle/wear/state/OracleController.kt
+oracle-wear/app/src/main/java/com/oracle/wear/transport/OracleTransport.kt
+oracle-wear/app/src/main/java/com/oracle/wear/transport/PhoneBridgeOracleTransport.kt
+oracle-wear/app/src/main/java/com/oracle/wear/ui/screens/OracleApp.kt
+oracle-wear/app/src/test/java/com/oracle/wear/M2bGatewayIntegrationTest.kt
+oracle-wear/app/src/test/java/com/oracle/wear/OracleAuditTest.kt
+oracle-wear/app/src/test/java/com/oracle/wear/OracleUiTest.kt
+oracle-wear/app/src/test/java/com/oracle/wear/TestFakes.kt
+oracle-wear/build.gradle.kts
+oracle-wear/disposable-gateway/build.gradle.kts
+oracle-wear/disposable-gateway/src/main/kotlin/com/oracle/wear/disposablegateway/DisposableGateway.kt
+oracle-wear/disposable-gateway/src/main/kotlin/com/oracle/wear/disposablegateway/GatewayCerts.kt
+oracle-wear/disposable-gateway/src/main/kotlin/com/oracle/wear/disposablegateway/GatewayMode.kt
+oracle-wear/disposable-gateway/src/main/kotlin/com/oracle/wear/disposablegateway/Main.kt
+oracle-wear/disposable-gateway/src/main/kotlin/com/oracle/wear/disposablegateway/SyntheticWav.kt
+oracle-wear/disposable-gateway/src/test/kotlin/com/oracle/wear/disposablegateway/DisposableGatewaySelfTest.kt
+oracle-wear/docs/milestone-2b-build-test-report.md
+oracle-wear/phone-bridge/build.gradle.kts
+oracle-wear/phone-bridge/consumer-rules.pro
+oracle-wear/phone-bridge/src/main/AndroidManifest.xml
+oracle-wear/phone-bridge/src/main/java/com/oracle/wear/phonebridge/PhoneBridgeRuntime.kt
+oracle-wear/phone-bridge/src/main/java/com/oracle/wear/phonebridge/PhoneBridgeSessionManager.kt
+oracle-wear/phone-bridge/src/main/java/com/oracle/wear/phonebridge/PhoneBridgeTurnRunner.kt
+oracle-wear/phone-bridge/src/main/java/com/oracle/wear/phonebridge/PhoneBridgeWearableService.kt
+oracle-wear/phone-bridge/src/main/java/com/oracle/wear/phonebridge/audio/BoundedBuffers.kt
+oracle-wear/phone-bridge/src/main/java/com/oracle/wear/phonebridge/gateway/GatewayConfig.kt
+oracle-wear/phone-bridge/src/main/java/com/oracle/wear/phonebridge/gateway/GatewayErrors.kt
+oracle-wear/phone-bridge/src/main/java/com/oracle/wear/phonebridge/gateway/GatewayStatus.kt
+oracle-wear/phone-bridge/src/main/java/com/oracle/wear/phonebridge/gateway/OracleGatewayClient.kt
+oracle-wear/phone-bridge/src/main/java/com/oracle/wear/phonebridge/gateway/PinnedTls.kt
+oracle-wear/phone-bridge/src/main/res/values/wear.xml
+oracle-wear/phone-bridge/src/main/res/xml/network_security_config.xml
+oracle-wear/phone-bridge/src/test/java/com/oracle/wear/phonebridge/GatewayClientTest.kt
+oracle-wear/phone-fixture/build.gradle.kts
+oracle-wear/phone-fixture/src/main/AndroidManifest.xml
+oracle-wear/phone-fixture/src/main/java/com/oracle/wear/fixture/FixtureActivity.kt
+oracle-wear/phone-fixture/src/main/java/com/oracle/wear/fixture/FixtureGatewayHookActivity.kt
+oracle-wear/phone-fixture/src/main/java/com/oracle/wear/fixture/FixtureWearableService.kt
+oracle-wear/phone-fixture/src/main/res/xml/network_security_config.xml
+oracle-wear/settings.gradle.kts
+```
 
 ### `git diff --name-only main...HEAD`
 
