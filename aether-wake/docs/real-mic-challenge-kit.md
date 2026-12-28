@@ -83,17 +83,49 @@ mkdir -p /c/AetherWakeChallenge/build
 cd /c/AetherWakeChallenge/build
 tar -xf /c/AetherWakeChallenge/downloads/speexdsp-1.2.1.tar.gz
 cd speexdsp-1.2.1
-./configure --disable-examples --disable-static
+./configure --disable-examples --disable-static LDFLAGS="-static-libgcc -static"
 make
-ls -l libspeexdsp/.libs/*.dll
-cp libspeexdsp/.libs/libspeexdsp*.dll /c/AetherWakeChallenge/libspeexdsp.dll
+mapfile -t dlls < <(find libspeexdsp/.libs -maxdepth 1 -type f -name 'libspeexdsp*.dll' | sort)
+if [ "${#dlls[@]}" -ne 1 ]; then
+  echo "ERROR: expected exactly one libspeexdsp DLL, found ${#dlls[@]}" >&2
+  printf '  %s\n' "${dlls[@]}" >&2
+  exit 1
+fi
+cp "${dlls[0]}" /c/AetherWakeChallenge/libspeexdsp.dll
+objdump -p /c/AetherWakeChallenge/libspeexdsp.dll | grep 'DLL Name' || true
 ```
 
+If a static MinGW runtime is not available, drop `LDFLAGS="-static-libgcc -static"` and instead copy the runtime DLLs next to the SpeexDSP DLL:
+
+```bash
+cp /mingw64/bin/libgcc_s_seh-1.dll /c/AetherWakeChallenge/
+cp /mingw64/bin/libwinpthread-1.dll /c/AetherWakeChallenge/
+```
+
+Then verify there are no unexpected MinGW runtime dependencies:
+
+```bash
+objdump -p /c/AetherWakeChallenge/libspeexdsp.dll | grep 'DLL Name'
+# or, if ldd is available:
+ldd /c/AetherWakeChallenge/libspeexdsp.dll
+```
+
+A static build must not list `libgcc_s_seh-1.dll` or `libwinpthread-1.dll`. A dynamic build must have those two DLLs beside `libspeexdsp.dll`.
+
 Expected DLL output:
-- build artifact: `C:\AetherWakeChallenge\build\speexdsp-1.2.1\libspeexdsp\.libs\libspeexdsp.dll` or the libtool name `libspeexdsp-1.dll`
+- build artifact: exactly one of `C:\AetherWakeChallenge\build\speexdsp-1.2.1\libspeexdsp\.libs\libspeexdsp.dll` or the libtool name `libspeexdsp-1.dll`
 - app path after the copy: `C:\AetherWakeChallenge\libspeexdsp.dll`
+- the copy step fails if the glob matches 0 files or more than 1 file
 
 This kit does not download MSYS2, GCC, make, or the SpeexDSP tarball.
+
+Python must be **64-bit**. Check with:
+
+```bat
+py -3.12 -c "import struct; print(struct.calcsize('P') * 8)"
+```
+
+The command must print `64`. A 32-bit interpreter cannot load the 64-bit `libspeexdsp.dll` this kit builds.
 
 Tkinter is part of the official CPython Windows installer. No extra GUI package is required.
 

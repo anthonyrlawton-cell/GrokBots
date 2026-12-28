@@ -34,8 +34,9 @@ def format_details(mix: dict) -> str:
 
 
 def _raise_format(mix: dict, step: str) -> None:
+    label = str(mix.get("device_label") or "").strip() or "unknown device"
     raise WasapiDeviceError(
-        str(mix.get("device_label") or "Default"),
+        label,
         step,
         AUDCLNT_E_UNSUPPORTED_FORMAT,
         device_id=mix.get("device_id"),
@@ -83,9 +84,25 @@ def parse_mix_format_bytes(raw: bytes) -> dict:
     }
 
 
+def _format_allowed(mix: dict) -> bool:
+    tag = int(mix.get("format_tag") or 0)
+    if tag == WAVE_FORMAT_PCM:
+        return not bool(mix.get("is_float"))
+    if tag == WAVE_FORMAT_IEEE_FLOAT:
+        return True
+    if tag != WAVE_FORMAT_EXTENSIBLE:
+        return False
+    subtype = mix.get("subtype")
+    if isinstance(subtype, bytes):
+        subtype_hex = subtype.hex()
+    else:
+        subtype_hex = str(subtype or "")
+    return subtype_hex in {SUBTYPE_PCM.hex(), SUBTYPE_IEEE_FLOAT.hex()}
+
+
 def classify_mix_format(mix: dict) -> Optional[str]:
     """Return a supported decoder name, or None if the format must be rejected."""
-    if mix.get("format_tag") == WAVE_FORMAT_EXTENSIBLE and not mix.get("subtype_known", False):
+    if not _format_allowed(mix):
         return None
     channels = int(mix.get("channels") or 0)
     bits = int(mix.get("bits") or 0)

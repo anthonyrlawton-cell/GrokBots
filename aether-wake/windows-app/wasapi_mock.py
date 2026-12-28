@@ -6,7 +6,7 @@ from typing import Any, Optional
 
 import numpy as np
 
-from wasapi_decode import decode_capture_pointer, parse_mix_format_bytes
+from wasapi_decode import decode_capture_pointer, decode_wasapi_frames, parse_mix_format_bytes
 from wasapi_errors import AUDCLNT_E_DEVICE_INVALIDATED, WasapiDeviceError
 
 
@@ -88,6 +88,9 @@ class MockWasapiBackend:
             raise MockHrError(self.fail_hr, "GetMixFormat")
         return dict(self.mix)
 
+    def store_mix(self, mix: dict) -> None:
+        self.mix = dict(mix)
+
     def initialize(self, client: Any, mix: dict, loopback: bool) -> None:
         if self.fail_step == "Initialize":
             raise MockHrError(self.fail_hr, "Initialize")
@@ -95,7 +98,7 @@ class MockWasapiBackend:
     def get_capture_service(self, client: Any) -> Any:
         if self.fail_step == "GetService":
             raise MockHrError(self.fail_hr, "GetService")
-        return {"kind": "capture", "client": client}
+        return {"kind": "capture", "client": client, "mix": dict(self.mix)}
 
     def start(self, client: Any) -> None:
         if self.fail_step == "Start":
@@ -113,7 +116,12 @@ class MockWasapiBackend:
     def get_buffer(self, capture: Any) -> tuple[np.ndarray, int]:
         if self.fail_read_step == "GetBuffer":
             raise MockHrError(self.fail_read_hr, "GetBuffer")
-        return np.zeros(320, dtype=np.int16), 320
+        frames = 320
+        mix = capture.get("mix", self.mix) if isinstance(capture, dict) else self.mix
+        block_align = int(mix.get("block_align") or 2)
+        raw = b"\x00" * (frames * max(1, block_align))
+        pcm = decode_wasapi_frames(raw, frames, 0, mix)
+        return pcm, frames
 
     def release_buffer(self, capture: Any, frames: int) -> None:
         return None
@@ -185,12 +193,13 @@ class FakeCtypesWasapiBackend(MockWasapiBackend):
         if self.fail_read_step == "GetBuffer":
             raise MockHrError(self.fail_read_hr, "GetBuffer")
         frames = self.packet_frames
-        channels = int(self.mix["channels"])
+        mix = capture.get("mix", self.mix) if isinstance(capture, dict) else self.mix
+        channels = int(mix["channels"])
         samples = np.full(frames * channels, self.amplitude, dtype="<f4")
         raw = samples.tobytes()
         buf = (ctypes.c_ubyte * len(raw)).from_buffer_copy(raw)
         self._buffers[id(capture)] = buf
         ptr = ctypes.cast(buf, ctypes.POINTER(ctypes.c_ubyte))
-        pcm = decode_capture_pointer(ptr, frames, 0, self.mix)
+        pcm = decode_capture_pointer(ptr, frames, 0, mix)
         self.decoded_packets += 1
         return pcm, frames

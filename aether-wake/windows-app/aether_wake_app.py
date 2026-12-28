@@ -377,7 +377,7 @@ class AetherWakeApp:
     def _refresh_log(self) -> None:
         self.log.delete(0, "end")
         mode = self.filter_var.get()
-        for item in self._events[-400:]:
+        for item in list(self._events)[-400:]:
             if mode == "Wakes" and item.get("event") != "wake":
                 continue
             if mode == "Rejections" and item.get("event") != "rejection":

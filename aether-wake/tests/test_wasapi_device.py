@@ -269,23 +269,99 @@ def test_nan_float_input_emits_no_warning():
 
 
 def test_unsupported_format_surfaces_as_error_state():
+    import tkinter as tk
+
+    from aether_wake_app import AetherWakeApp
+
     backend = MockWasapiBackend()
     backend.mix = _pcm8_mix()
     session = WasapiSession(device_name=SELECTED_LABEL, device_id=SELECTED_ID, backend=backend)
-    state = AppState()
-    state.launch()
+    root = tk.Tk()
+    root.withdraw()
+    app = AetherWakeApp(root)
     try:
         session.open()
         raise AssertionError("unsupported format must not open")
     except WasapiDeviceError as exc:
-        state.mark_error(exc.detail())
+        app.session = session
+        app._fail_start(exc.detail())
         detail = exc.detail()
-    assert state.status == STATUS_ERROR
-    assert state.listening is False
-    assert state.mic_open is False
-    assert "GetMixFormat" in detail
-    assert "bits=8" in detail
+    try:
+        assert app.state.status == STATUS_ERROR
+        assert app.state.listening is False
+        assert app.state.mic_open is False
+        assert app.status_var.get() == STATUS_ERROR
+        assert "GetMixFormat" in detail
+        assert "bits=8" in detail
+        assert any("GetMixFormat" in str(item.get("detail", "")) for item in app._events)
+        assert backend.default_opened is False
+    finally:
+        root.destroy()
+
+
+def _mp3_mix() -> dict:
+    raw = (
+        (0x0055).to_bytes(2, "little")
+        + (2).to_bytes(2, "little")
+        + (16000).to_bytes(4, "little")
+        + (64000).to_bytes(4, "little")
+        + (4).to_bytes(2, "little")
+        + (16).to_bytes(2, "little")
+        + (0).to_bytes(2, "little")
+    )
+    return parse_mix_format_bytes(raw)
+
+
+def test_mp3_tag_rejected_at_getmixformat():
+    backend = MockWasapiBackend()
+    backend.mix = _mp3_mix()
+    session = WasapiSession(device_name=SELECTED_LABEL, device_id=SELECTED_ID, backend=backend)
+    with pytest.raises(WasapiDeviceError) as caught:
+        session.open()
+    err = caught.value
+    assert err.step == "GetMixFormat"
+    assert "tag=0x0055" in err.detail()
+    assert SELECTED_LABEL in err.detail()
     assert backend.default_opened is False
+    assert session.mic_open is False
+
+
+def test_midstream_decode_error_names_selected_usb_mic():
+    backend = MockWasapiBackend()
+    session = WasapiSession(device_name=SELECTED_LABEL, device_id=SELECTED_ID, backend=backend)
+    session.open()
+    mic_capture = session._mic.capture
+    mic_capture["mix"]["format_tag"] = 0x0055
+    mic_capture["mix"]["subtype_known"] = False
+    with pytest.raises(WasapiDeviceError) as caught:
+        session.read_frames(320)
+    err = caught.value
+    detail = err.detail()
+    assert err.step == "decode"
+    assert SELECTED_LABEL in detail
+    assert SELECTED_ID in detail
+    assert "Default" not in detail
+    assert backend.default_opened is False
+    session.close()
+
+
+def test_padded_24bit_stereo_blockalign_8_is_rejected():
+    mix = {
+        "format_tag": 1,
+        "channels": 2,
+        "sample_rate": 16000,
+        "bits": 24,
+        "valid_bits": 24,
+        "block_align": 8,
+        "is_float": False,
+        "device_label": SELECTED_LABEL,
+        "device_id": SELECTED_ID,
+        "selected": True,
+    }
+    with pytest.raises(WasapiDeviceError) as caught:
+        decode_wasapi_frames(b"\x00" * 32, 4, 0, mix)
+    assert caught.value.step == "decode"
+    assert SELECTED_LABEL in caught.value.detail()
 
 
 def test_failed_open_releases_acquired_com_objects():

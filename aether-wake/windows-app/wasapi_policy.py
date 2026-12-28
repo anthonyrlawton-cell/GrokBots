@@ -294,6 +294,10 @@ def open_endpoint(
                 except Exception:
                     pass
                 raise
+            if hasattr(backend, "store_mix"):
+                backend.store_mix(mix)
+            elif hasattr(backend, "_mix"):
+                backend._mix = mix
         elif step == "GetService":
             capture = result
 
