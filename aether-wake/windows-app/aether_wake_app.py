@@ -68,9 +68,23 @@ class AetherWakeApp:
         self.wake_hold_until = 0.0
         self.selected_device = "Default"
         self.selected_device_id = "Default"
-        self._device_choices = list_input_device_choices()
+        self._device_list_error = ""
+        try:
+            self._device_choices = list_input_device_choices()
+        except Exception as exc:  # noqa: BLE001
+            self._device_choices = [{"id": "Default", "name": "Default", "label": "Default"}]
+            self._device_list_error = f"EnumAudioEndpoints failed: {exc}"
         self._device_by_label = {item["label"]: item for item in self._device_choices}
         self._build()
+        if self._device_list_error:
+            self.health.set(self._health_text({}) + f"\nDEVICE LIST ERROR  {self._device_list_error}")
+            self._append_event(
+                {
+                    "event": "rejection",
+                    "reason_code": "INVALID_AUDIO",
+                    "detail": self._device_list_error,
+                }
+            )
         self.root.after(50, self._poll_ui)
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
         # Explicit: do not open the microphone at launch.

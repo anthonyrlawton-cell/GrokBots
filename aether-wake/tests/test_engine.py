@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import socket
 import time
 from pathlib import Path
@@ -21,6 +22,11 @@ from aether_wake_core.verifier import Candidate, Stage2Verifier, WordSpan
 from aether_wake_core.wav_io import InvalidAudioError, read_wav, write_wav
 from app_state import STATUS_MIC_OFF, AppState
 from helpers import MODEL, synth
+
+requires_synth = pytest.mark.skipif(
+    shutil.which("espeak-ng") is None or shutil.which("sox") is None,
+    reason="espeak-ng and sox must be on PATH to synthesize WAV fixtures",
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -151,6 +157,7 @@ def test_all_nine_rejection_codes_from_verifier_and_engine(tmp_path, engine):
     assert missing == [], f"missing rejection codes: {missing}; saw {sorted(seen)}"
 
 
+@requires_synth
 def test_detects_ace_online_and_ace_seven(tmp_path):
     online = synth("ace online", tmp_path / "online.wav")
     seven = synth("ace seven", tmp_path / "seven.wav")
@@ -170,6 +177,7 @@ def test_detects_ace_online_and_ace_seven(tmp_path):
     eng.close()
 
 
+@requires_synth
 def test_aether_and_confusables_do_not_wake(tmp_path):
     phrases = [
         "aether",
@@ -195,6 +203,7 @@ def test_aether_and_confusables_do_not_wake(tmp_path):
         eng.close()
 
 
+@requires_synth
 def test_cooldown_blocks_duplicate(tmp_path):
     path = synth("ace online", tmp_path / "online.wav")
     samples = read_wav(path).samples
@@ -232,6 +241,7 @@ def test_invalid_wav_and_wrong_rate(tmp_path):
     eng.close()
 
 
+@requires_synth
 def test_playback_suppression_ncc_and_replay(tmp_path):
     path = synth("ace online", tmp_path / "online.wav")
     clean = read_wav(path).samples
@@ -321,6 +331,7 @@ def test_sensitivity_presets_and_phrase_toggles(engine):
     assert "ace seven" in engine.grammar.phrases
 
 
+@requires_synth
 def test_bounded_history_deques(tmp_path):
     eng = WakeEngine(EngineConfig(model_dir=MODEL, history_maxlen=3))
     eng.start_listening()
@@ -339,6 +350,7 @@ def test_bounded_history_deques(tmp_path):
     eng.close()
 
 
+@requires_synth
 def test_recognizer_reused_across_flush_and_candidates(tmp_path):
     eng = WakeEngine(EngineConfig(model_dir=MODEL))
     rec_id = id(eng._rec)
@@ -373,6 +385,7 @@ def test_self_playback_verdict_is_honest():
     assert wav.samples.size > 1600
 
 
+@requires_synth
 def test_monotonic_counters_survive_deque_wrap(tmp_path):
     eng = WakeEngine(EngineConfig(model_dir=MODEL, history_maxlen=3))
     eng.start_listening()

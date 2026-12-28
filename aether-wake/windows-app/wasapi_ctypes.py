@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import os
 from ctypes import (
-    HRESULT,
     POINTER,
     Structure,
     byref,
@@ -18,11 +17,17 @@ from ctypes import (
     c_void_p,
     c_wchar_p,
     cast,
-    windll,
-    WINFUNCTYPE,
+    CFUNCTYPE,
     c_int,
     c_long,
 )
+
+try:
+    from ctypes import HRESULT, WINFUNCTYPE, windll
+except ImportError:  # Linux CI imports this module only for the vtable tests.
+    HRESULT = c_long
+    WINFUNCTYPE = CFUNCTYPE
+    windll = None
 from ctypes import c_ubyte
 from ctypes.wintypes import DWORD, WORD, UINT
 
@@ -79,9 +84,45 @@ class WAVEFORMATEX(Structure):
     ]
 
 
+_COMFUNC = WINFUNCTYPE if os.name == "nt" else CFUNCTYPE
+
+
+def com_this(punk) -> c_void_p:
+    """Normalize a COM interface pointer from int, c_void_p, or another pointer."""
+    if punk is None:
+        raise ValueError("null COM pointer")
+    if isinstance(punk, int):
+        if punk == 0:
+            raise ValueError("null COM pointer")
+        return c_void_p(punk)
+    if isinstance(punk, c_void_p):
+        if not punk.value:
+            raise ValueError("null COM pointer")
+        return punk
+    value = getattr(punk, "value", None)
+    if isinstance(value, int) and value:
+        return c_void_p(value)
+    addr = cast(punk, c_void_p).value
+    if not addr:
+        raise ValueError("null COM pointer")
+    return c_void_p(addr)
+
+
 def _vtbl(punk, index, restype, *argtypes):
-    func = WINFUNCTYPE(restype, c_void_p, *argtypes)(cast(punk, POINTER(c_void_p))[0][index])
-    return func
+    this = com_this(punk)
+    vtbl = cast(this, POINTER(POINTER(c_void_p)))[0]
+    addr = vtbl[index]
+    if isinstance(addr, c_void_p):
+        addr = addr.value
+    if not addr:
+        raise ValueError(f"COM vtable slot {index} is null")
+    return _COMFUNC(restype, c_void_p, *argtypes)(addr)
+
+
+def _com_free(ptr) -> None:
+    if ole32 is None or not ptr:
+        return
+    ole32.CoTaskMemFree(com_this(ptr) if not isinstance(ptr, (int, c_void_p)) else ptr)
 
 
 DEVICE_STATE_ACTIVE = 0x00000001
@@ -125,7 +166,7 @@ def _release(punk) -> None:
     if punk:
         try:
             release = _vtbl(punk, 2, c_long)
-            release(punk)
+            release(com_this(punk))
         except Exception:
             pass
 
@@ -139,29 +180,34 @@ def list_capture_devices() -> list[dict]:
     collection = c_void_p()
     try:
         enum_eps = _vtbl(enumerator, 3, HRESULT, c_int, DWORD, POINTER(c_void_p))
-        hr = enum_eps(enumerator, eCapture, DEVICE_STATE_ACTIVE, byref(collection))
+        hr = enum_eps(com_this(enumerator), eCapture, DEVICE_STATE_ACTIVE, byref(collection))
         if hr:
-            return devices
+            raise CtypesHrError(hr, "EnumAudioEndpoints")
         get_count = _vtbl(collection, 3, HRESULT, POINTER(c_uint32))
         item = _vtbl(collection, 4, HRESULT, c_uint32, POINTER(c_void_p))
         count = c_uint32(0)
-        get_count(collection, byref(count))
+        hr_count = get_count(com_this(collection), byref(count))
+        if hr_count:
+            raise CtypesHrError(hr_count, "IMMDeviceCollection.GetCount")
         for i in range(int(count.value)):
             dev = c_void_p()
-            if item(collection, i, byref(dev)):
-                continue
+            hr_item = item(com_this(collection), i, byref(dev))
+            if hr_item:
+                raise CtypesHrError(hr_item, "IMMDeviceCollection.Item")
             get_id = _vtbl(dev, 5, HRESULT, POINTER(c_wchar_p))
             dev_id = c_wchar_p()
             allocated = None
             try:
-                hr_id = get_id(dev, byref(dev_id))
-                if hr_id == 0 and dev_id.value:
+                hr_id = get_id(com_this(dev), byref(dev_id))
+                if hr_id:
+                    raise CtypesHrError(hr_id, "IMMDevice.GetId")
+                if dev_id.value:
                     allocated = dev_id.value
                     name = _device_friendly_name(dev) or allocated
                     devices.append({"id": allocated, "name": name})
             finally:
                 if dev_id:
-                    ole32.CoTaskMemFree(dev_id)
+                    _com_free(dev_id)
                 _release(dev)
         _release(collection)
     finally:
@@ -172,7 +218,7 @@ def list_capture_devices() -> list[dict]:
 def _device_friendly_name(device) -> str:
     store = c_void_p()
     open_store = _vtbl(device, 4, HRESULT, DWORD, POINTER(c_void_p))
-    if open_store(device, STGM_READ, byref(store)):
+    if open_store(com_this(device), STGM_READ, byref(store)):
         return ""
     key = PROPERTYKEY()
     key.fmtid = GUID("{A45C254E-DF1C-4EFD-8020-67D146A850E0}")
@@ -180,7 +226,7 @@ def _device_friendly_name(device) -> str:
     get_value = _vtbl(store, 5, HRESULT, POINTER(PROPERTYKEY), POINTER(PROPVARIANT))
     pv = PROPVARIANT()
     name = ""
-    if get_value(store, byref(key), byref(pv)) == 0 and pv.data:
+    if get_value(com_this(store), byref(key), byref(pv)) == 0 and pv.data:
         name = c_wchar_p(pv.data).value or ""
     _release(store)
     return name
@@ -208,7 +254,7 @@ class CtypesWasapiBackend:
     def get_device(self, device_id: str) -> Any:
         device = c_void_p()
         get_device = _vtbl(self._enumerator, 5, HRESULT, c_wchar_p, POINTER(c_void_p))
-        hr = get_device(self._enumerator, device_id, byref(device))
+        hr = get_device(com_this(self._enumerator), device_id, byref(device))
         if hr:
             raise CtypesHrError(hr, "GetDevice")
         self.selected_opened_ids.append(device_id)
@@ -219,7 +265,7 @@ class CtypesWasapiBackend:
         device = c_void_p()
         data_flow = eCapture if capture else eRender
         get_default = _vtbl(self._enumerator, 4, HRESULT, c_int, c_int, POINTER(c_void_p))
-        hr = get_default(self._enumerator, data_flow, eConsole, byref(device))
+        hr = get_default(com_this(self._enumerator), data_flow, eConsole, byref(device))
         if hr:
             raise CtypesHrError(hr, "GetDefaultAudioEndpoint")
         self.default_opened = True
@@ -230,7 +276,7 @@ class CtypesWasapiBackend:
         client = c_void_p()
         iid_client = GUID("{1CB9AD4C-DBFA-4c32-B178-C2F568A703B2}")
         activate = _vtbl(device, 3, HRESULT, POINTER(GUID), DWORD, c_void_p, POINTER(c_void_p))
-        hr = activate(device, byref(iid_client), CLSCTX_ALL, None, byref(client))
+        hr = activate(com_this(device), byref(iid_client), CLSCTX_ALL, None, byref(client))
         if hr:
             raise CtypesHrError(hr, "Activate")
         return client
@@ -238,7 +284,7 @@ class CtypesWasapiBackend:
     def get_mix_format(self, client: Any) -> dict:
         get_mix = _vtbl(client, 8, HRESULT, POINTER(POINTER(WAVEFORMATEX)))
         mix = POINTER(WAVEFORMATEX)()
-        hr = get_mix(client, byref(mix))
+        hr = get_mix(com_this(client), byref(mix))
         if hr:
             raise CtypesHrError(hr, "GetMixFormat")
         self._mix_ptr = mix
@@ -255,9 +301,9 @@ class CtypesWasapiBackend:
         initialize = _vtbl(
             client, 3, HRESULT, c_int, DWORD, c_uint64, c_uint64, POINTER(WAVEFORMATEX), c_void_p
         )
-        hr = initialize(client, AUDCLNT_SHAREMODE_SHARED, flags, 2_000_000, 0, mix["format_ptr"], None)
+        hr = initialize(com_this(client), AUDCLNT_SHAREMODE_SHARED, flags, 2_000_000, 0, mix["format_ptr"], None)
         if self._mix_ptr is not None:
-            ole32.CoTaskMemFree(self._mix_ptr)
+            _com_free(self._mix_ptr)
             self._mix_ptr = None
         if hr:
             raise CtypesHrError(hr, "Initialize")
@@ -266,21 +312,21 @@ class CtypesWasapiBackend:
         capture = c_void_p()
         iid_cap = GUID("{C8ADBD64-E71E-48a0-A4DE-185C395CD317}")
         get_service = _vtbl(client, 14, HRESULT, POINTER(GUID), POINTER(c_void_p))
-        hr = get_service(client, byref(iid_cap), byref(capture))
+        hr = get_service(com_this(client), byref(iid_cap), byref(capture))
         if hr:
             raise CtypesHrError(hr, "GetService")
         return capture
 
     def start(self, client: Any) -> None:
         start = _vtbl(client, 10, HRESULT)
-        hr = start(client)
+        hr = start(com_this(client))
         if hr:
             raise CtypesHrError(hr, "Start")
 
     def get_next_packet_size(self, capture: Any) -> int:
         next_packet = _vtbl(capture, 5, HRESULT, POINTER(c_uint32))
         packet = c_uint32(0)
-        hr = next_packet(capture, byref(packet))
+        hr = next_packet(com_this(capture), byref(packet))
         if hr:
             raise CtypesHrError(hr, "GetNextPacketSize")
         return int(packet.value)
@@ -292,7 +338,7 @@ class CtypesWasapiBackend:
         data = POINTER(BYTE)()
         frames = c_uint32(0)
         flags = DWORD(0)
-        hr = get_buffer(capture, byref(data), byref(frames), byref(flags), None, None)
+        hr = get_buffer(com_this(capture), byref(data), byref(frames), byref(flags), None, None)
         if hr:
             raise CtypesHrError(hr, "GetBuffer")
         n = int(frames.value)
@@ -301,14 +347,14 @@ class CtypesWasapiBackend:
 
     def release_buffer(self, capture: Any, frames: int) -> None:
         release = _vtbl(capture, 4, HRESULT, c_uint32)
-        hr = release(capture, frames)
+        hr = release(com_this(capture), frames)
         if hr:
             raise CtypesHrError(hr, "ReleaseBuffer")
 
     def stop(self, client: Any) -> None:
         try:
             stop = _vtbl(client, 11, HRESULT)
-            stop(client)
+            stop(com_this(client))
         except Exception:
             pass
 
@@ -322,7 +368,7 @@ class CtypesWasapiBackend:
         self._device = c_void_p()
         if self._mix_ptr is not None and ole32 is not None:
             try:
-                ole32.CoTaskMemFree(self._mix_ptr)
+                _com_free(self._mix_ptr)
             except Exception:
                 pass
             self._mix_ptr = None

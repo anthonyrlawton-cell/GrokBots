@@ -40,16 +40,12 @@ def list_input_device_choices() -> list[dict]:
             }
         )
         return choices
-    try:
-        from wasapi_ctypes import list_capture_devices
-        from wasapi_policy import decorate_device_choices
+    from wasapi_ctypes import list_capture_devices
+    from wasapi_policy import decorate_device_choices
 
-        choices.extend(decorate_device_choices(list_capture_devices()))
-    except Exception:
-        # WinMM names cannot be opened with IMMDeviceEnumerator::GetDevice.
-        # Leave only Default rather than offering an ID that would fail closed
-        # or, worse, be mistaken for a selectable capture endpoint.
-        pass
+    # Do not swallow enumeration failures. The UI must show the step and message
+    # instead of quietly offering only Default.
+    choices.extend(decorate_device_choices(list_capture_devices()))
     return choices
 
 
