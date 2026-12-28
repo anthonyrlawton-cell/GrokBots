@@ -41,7 +41,7 @@ from self_playback import (  # noqa: E402
     evaluate_self_playback_verdict,
     list_input_device_choices,
 )
-from wasapi_errors import WasapiDeviceError
+from wasapi_errors import WasapiDeviceError, hr_hex, hresult_from_exception
 
 BG = "#0D1117"
 CARD = "#161B22"
@@ -73,7 +73,9 @@ class AetherWakeApp:
             self._device_choices = list_input_device_choices()
         except Exception as exc:  # noqa: BLE001
             self._device_choices = [{"id": "Default", "name": "Default", "label": "Default"}]
-            self._device_list_error = f"EnumAudioEndpoints failed: {exc}"
+            hr, known = hresult_from_exception(exc)
+            hr_text = hr_hex(hr) if known else f"{hr_hex(hr)} unknown"
+            self._device_list_error = f"EnumAudioEndpoints failed (HRESULT {hr_text}): {exc}"
         self._device_by_label = {item["label"]: item for item in self._device_choices}
         self._build()
         if self._device_list_error:

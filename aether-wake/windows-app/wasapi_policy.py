@@ -10,7 +10,7 @@ from typing import Any, Optional, Protocol
 import numpy as np
 
 from wasapi_decode import validate_mix_format
-from wasapi_errors import WasapiDeviceError
+from wasapi_errors import WasapiDeviceError, hresult_from_exception
 
 DEFAULT_LABEL = "Default"
 RESOLVE_HRESULT = 0x80070490
@@ -133,13 +133,14 @@ class OpenedStream:
         self._opened = True
         self._pending = np.zeros(0, dtype=np.int16)
 
-    def _fail(self, step: str, hr: int) -> None:
+    def _fail(self, step: str, hr: int, hresult_known: bool = True) -> None:
         raise WasapiDeviceError(
             self.device_label,
             step,
             hr,
             device_id=self.device_id,
             selected=self.selected,
+            hresult_known=hresult_known,
         )
 
     def read_available(self) -> np.ndarray:
@@ -152,8 +153,8 @@ class OpenedStream:
             except WasapiDeviceError:
                 raise
             except Exception as exc:  # noqa: BLE001
-                hr = getattr(exc, "hr", 0x88890004)
-                self._fail("GetNextPacketSize", hr)
+                hr, known = hresult_from_exception(exc)
+                self._fail("GetNextPacketSize", hr, known)
             if packet <= 0:
                 break
             try:
@@ -161,8 +162,8 @@ class OpenedStream:
             except WasapiDeviceError:
                 raise
             except Exception as exc:  # noqa: BLE001
-                hr = getattr(exc, "hr", 0x88890004)
-                self._fail("GetBuffer", hr)
+                hr, known = hresult_from_exception(exc)
+                self._fail("GetBuffer", hr, known)
             if frames > 0 and pcm.size:
                 chunks.append(np.asarray(pcm, dtype=np.int16).reshape(-1))
             try:
@@ -170,8 +171,8 @@ class OpenedStream:
             except WasapiDeviceError:
                 raise
             except Exception as exc:  # noqa: BLE001
-                hr = getattr(exc, "hr", 0x88890004)
-                self._fail("ReleaseBuffer", hr)
+                hr, known = hresult_from_exception(exc)
+                self._fail("ReleaseBuffer", hr, known)
         if not chunks:
             return np.zeros(0, dtype=np.int16)
         return np.concatenate(chunks)
@@ -216,8 +217,15 @@ class OpenedStream:
 def _raise_step(label: str, step: str, exc: Exception, device_id: Optional[str], selected: bool) -> None:
     if isinstance(exc, WasapiDeviceError):
         raise exc
-    hr = getattr(exc, "hr", 0x80004005)
-    raise WasapiDeviceError(label, step, hr, device_id=device_id, selected=selected) from exc
+    hr, known = hresult_from_exception(exc)
+    raise WasapiDeviceError(
+        label,
+        step,
+        hr,
+        device_id=device_id,
+        selected=selected,
+        hresult_known=known,
+    ) from exc
 
 
 def open_endpoint(

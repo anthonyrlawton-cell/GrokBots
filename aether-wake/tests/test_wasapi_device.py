@@ -364,6 +364,52 @@ def test_padded_24bit_stereo_blockalign_8_is_rejected():
     assert SELECTED_LABEL in caught.value.detail()
 
 
+def _open_with_get_device_error(exc: BaseException) -> WasapiDeviceError:
+    backend = MockWasapiBackend()
+
+    def boom(device_id: str):
+        backend.get_device_calls.append(device_id)
+        raise exc
+
+    backend.get_device = boom  # type: ignore[method-assign]
+    session = WasapiSession(device_name=SELECTED_LABEL, device_id=SELECTED_ID, backend=backend)
+    with pytest.raises(WasapiDeviceError) as caught:
+        session.open()
+    assert backend.default_opened is False
+    return caught.value
+
+
+def test_getdevice_oserror_winerror_reports_element_not_found():
+    err = OSError("Element not found")
+    err.winerror = -2147023728
+    caught = _open_with_get_device_error(err)
+    detail = caught.detail()
+    assert caught.step == "GetDevice"
+    assert caught.hr == 0x80070490
+    assert "0x80070490" in detail
+    assert SELECTED_LABEL in detail
+    assert SELECTED_ID in detail
+
+
+def test_getdevice_oserror_args_reports_element_not_found():
+    caught = _open_with_get_device_error(OSError(-2147023728, "Element not found"))
+    detail = caught.detail()
+    assert caught.step == "GetDevice"
+    assert caught.hr == 0x80070490
+    assert "0x80070490" in detail
+    assert SELECTED_LABEL in detail
+    assert SELECTED_ID in detail
+
+
+def test_getdevice_plain_exception_reports_unknown_fallback():
+    caught = _open_with_get_device_error(RuntimeError("no HRESULT on this failure"))
+    detail = caught.detail()
+    assert caught.step == "GetDevice"
+    assert caught.hr == 0x80004005
+    assert "0x80004005 unknown" in detail
+    assert SELECTED_LABEL in detail
+
+
 def test_failed_open_releases_acquired_com_objects():
     backend = MockWasapiBackend()
     backend.fail_step = "Start"
