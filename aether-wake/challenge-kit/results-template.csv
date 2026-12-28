@@ -1,0 +1,3 @@
+label,timestamp_local,laptop_model,windows_version,mic_name,mic_endpoint_id,speaker_device,sensitivity,suite,condition,phrase_or_clip,expected,detected_phrase,wake_count,false_activation,latency_ms,cpu_percent,ram_rss_mb,segment_minutes,notes
+[REAL HUMAN / HARDWARE],,,,,,,,,,,,,,,,,,,
+# Negative plan: confusables 8 min + conversation 12 min + background/TV 40 min = 60 min
