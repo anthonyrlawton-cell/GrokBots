@@ -69,7 +69,11 @@ py -3 windows-app\aether_wake_app.py
 
 Launch state is **MIC OFF**. The microphone and WASAPI loopback (`AUDCLNT_STREAMFLAGS_LOOPBACK`) open only after **Start Listening**. **Stop Listening** releases both handles. **Test Self-Playback** replays a local `"ACE Online"` clip through the playback-reference path and must emit zero wakes.
 
+If a non-default microphone is selected and that endpoint fails to open or later disappears, Start/capture fails with the device name, failing step, and HRESULT. The app does not switch to Default. A device change applies on the next Start Listening.
+
 Linux CI cannot open WASAPI devices or the Windows GUI: `[NOT RUN — Environment Limitation]`.
+
+The isolated Windows hardware procedure is in `docs/real-mic-challenge-kit.md`. That kit does not download anything by itself.
 
 ## Integration
 

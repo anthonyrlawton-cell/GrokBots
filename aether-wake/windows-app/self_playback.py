@@ -29,27 +29,34 @@ def evaluate_self_playback_verdict(new_wakes: int, suppressed_count: int) -> tup
     return False, "SELF-PLAYBACK TEST FAILED"
 
 
-def list_input_devices() -> list[str]:
-    devices = ["Default"]
+def list_input_device_choices() -> list[dict]:
+    choices = [{"id": "Default", "name": "Default", "label": "Default"}]
     if os.name != "nt":
-        devices.append("Linux CI / no live capture")
-        return devices
+        choices.append(
+            {
+                "id": "linux-ci",
+                "name": "Linux CI / no live capture",
+                "label": "Linux CI / no live capture",
+            }
+        )
+        return choices
     try:
         from wasapi_ctypes import list_capture_devices
+        from wasapi_policy import decorate_device_choices
 
-        for item in list_capture_devices():
-            name = item.get("name") or item.get("id")
-            if name and name not in devices:
-                devices.append(name)
+        choices.extend(decorate_device_choices(list_capture_devices()))
     except Exception:
         try:
             names = _windows_capture_devices()
-            for name in names:
-                if name not in devices:
-                    devices.append(name)
+            for i, name in enumerate(names):
+                choices.append({"id": f"winmm-{i}", "name": name, "label": f"{name} [winmm-{i}]"})
         except Exception:
             pass
-    return devices
+    return choices
+
+
+def list_input_devices() -> list[str]:
+    return [item["label"] for item in list_input_device_choices()]
 
 
 def _windows_capture_devices() -> list[str]:

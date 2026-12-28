@@ -1,0 +1,43 @@
+{
+  "label": "[REAL HUMAN / HARDWARE]",
+  "laptop_model": "",
+  "windows_version": "",
+  "mic_name": "",
+  "mic_endpoint_id": "",
+  "speaker_device": "",
+  "sensitivity": "Balanced",
+  "session_start_local": "",
+  "session_end_local": "",
+  "recall_pct": null,
+  "positives": {
+    "ace_online": {"normal": {"n": 0, "hits": 0}, "quiet": {"n": 0, "hits": 0}, "noisy": {"n": 0, "hits": 0}, "varied_pacing": {"n": 0, "hits": 0}},
+    "ace_seven": {"normal": {"n": 0, "hits": 0}, "quiet": {"n": 0, "hits": 0}, "noisy": {"n": 0, "hits": 0}, "varied_pacing": {"n": 0, "hits": 0}}
+  },
+  "confusables": {
+    "Aether": {"n": 0, "false_activations": 0},
+    "ACE": {"n": 0, "false_activations": 0},
+    "base online": {"n": 0, "false_activations": 0},
+    "case online": {"n": 0, "false_activations": 0},
+    "ace offline": {"n": 0, "false_activations": 0},
+    "ace eleven": {"n": 0, "false_activations": 0},
+    "face seven": {"n": 0, "false_activations": 0},
+    "pace online": {"n": 0, "false_activations": 0},
+    "grace online": {"n": 0, "false_activations": 0},
+    "ace of spades": {"n": 0, "false_activations": 0},
+    "online": {"n": 0, "false_activations": 0},
+    "seven": {"n": 0, "false_activations": 0}
+  },
+  "conversation_seconds": 0,
+  "background_noise_or_tv_seconds": 0,
+  "false_activations": 0,
+  "negative_hours": 0,
+  "fa_per_hr": null,
+  "latency_ms": {"p50": null, "p95": null, "max": null, "samples": []},
+  "cpu_percent_samples": [],
+  "ram_rss_mb_samples": [],
+  "playback": {
+    "suppression_on_wakes": null,
+    "suppression_off_wakes": null
+  },
+  "notes": ""
+}

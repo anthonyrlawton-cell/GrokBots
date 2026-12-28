@@ -39,8 +39,9 @@ from self_playback import (  # noqa: E402
     build_replay_pair,
     ensure_self_playback_clip,
     evaluate_self_playback_verdict,
-    list_input_devices,
+    list_input_device_choices,
 )
+from wasapi_errors import WasapiDeviceError
 
 BG = "#0D1117"
 CARD = "#161B22"
@@ -66,6 +67,9 @@ class AetherWakeApp:
         self.engine_lock = threading.Lock()
         self.wake_hold_until = 0.0
         self.selected_device = "Default"
+        self.selected_device_id = "Default"
+        self._device_choices = list_input_device_choices()
+        self._device_by_label = {item["label"]: item for item in self._device_choices}
         self._build()
         self.root.after(50, self._poll_ui)
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
@@ -134,10 +138,22 @@ class AetherWakeApp:
         tk.Label(extra, text="Input device", bg=BG, fg=FG).pack(anchor="w")
         self.device_var = tk.StringVar(value="Default")
         self.device_combo = ttk.Combobox(
-            extra, textvariable=self.device_var, values=list_input_devices(), state="readonly", width=28
+            extra,
+            textvariable=self.device_var,
+            values=[item["label"] for item in self._device_choices],
+            state="readonly",
+            width=36,
         )
-        self.device_combo.pack(anchor="w", pady=(0, 6))
+        self.device_combo.pack(anchor="w", pady=(0, 2))
         self.device_combo.bind("<<ComboboxSelected>>", self._device_changed)
+        self.device_note = tk.Label(
+            extra,
+            text="Device change applies on the next Start Listening.",
+            bg=BG,
+            fg=SLATE,
+            font=("Segoe UI", 8),
+        )
+        self.device_note.pack(anchor="w", pady=(0, 6))
         self.supp_var = tk.BooleanVar(value=True)
         tk.Checkbutton(
             extra, text="Self-playback suppression", variable=self.supp_var, command=self._supp_changed,
@@ -208,8 +224,8 @@ class AetherWakeApp:
 
     def _start(self) -> None:
         self.state.set_phrases(self.var_online.get(), self.var_seven.get())
-        self.state.start_listening()
-        if self.state.status == STATUS_ERROR:
+        if not self.state.ace_online and not self.state.ace_seven:
+            self.state.mark_error("At least one activation phrase must remain checked.")
             self._set_status(STATUS_ERROR)
             return
         try:
@@ -228,20 +244,44 @@ class AetherWakeApp:
             if os.name == "nt":
                 from wasapi_capture import WasapiSession
 
-                self.session = WasapiSession(device_name=self.selected_device)
+                self.session = WasapiSession(
+                    device_name=self.selected_device,
+                    device_id=self.selected_device_id,
+                )
                 self.session.open()
             else:
                 self.session = None
+            self.state.start_listening()
             self.ipc.start()
             self.stop_flag.clear()
             self.worker = threading.Thread(target=self._audio_loop, daemon=True)
             self.worker.start()
             self.toggle_btn.configure(text="Stop Listening", bg=CRIMSON)
             self._set_status(STATUS_LISTENING)
+        except WasapiDeviceError as exc:
+            self._fail_start(exc.detail())
         except Exception as exc:  # noqa: BLE001
-            self.state.mark_error(str(exc))
-            self._set_status(STATUS_ERROR)
-            self._append_event({"event": "rejection", "reason_code": "INVALID_AUDIO", "detail": str(exc)})
+            self._fail_start(str(exc))
+
+    def _fail_start(self, detail: str) -> None:
+        self.stop_flag.set()
+        if self.worker:
+            self.worker.join(timeout=1.0)
+            self.worker = None
+        if self.session:
+            self.session.close()
+            self.session = None
+        if self.engine:
+            with self.engine_lock:
+                self.engine.stop_listening()
+                self.engine.close()
+                self.engine = None
+        self.ipc.stop()
+        self.state.mark_error(detail)
+        self.toggle_btn.configure(text="Start Listening", bg=EMERALD)
+        self._set_status(STATUS_ERROR)
+        self.health.set(self._health_text({}) + f"\nCAPTURE ERROR  {detail}")
+        self._append_event({"event": "rejection", "reason_code": "INVALID_AUDIO", "detail": detail})
 
     def _stop(self) -> None:
         self.stop_flag.set()
@@ -265,7 +305,12 @@ class AetherWakeApp:
         pending_ref = np.zeros(0, dtype=np.int16)
         while not self.stop_flag.is_set():
             if os.name == "nt" and self.session is not None:
-                mic, ref = self.session.read_frames(320)
+                try:
+                    mic, ref = self.session.read_frames(320)
+                except WasapiDeviceError as exc:
+                    self._enqueue_ui(("capture_error", {"detail": exc.detail()}))
+                    self.stop_flag.set()
+                    break
             else:
                 # Linux GUI smoke path: feed silence so the UI can be inspected
                 # without claiming a real microphone benchmark.
@@ -316,6 +361,9 @@ class AetherWakeApp:
                     self.wake_hold_until = time.time() + 1.5
                     self._set_status(STATUS_WAKE)
                     self._append_event(payload)
+                elif kind == "capture_error":
+                    detail = payload.get("detail", "capture device failed")
+                    self._fail_start(detail)
                 else:
                     self._append_event(payload)
         except queue.Empty:
@@ -382,7 +430,14 @@ class AetherWakeApp:
         )
 
     def _device_changed(self, _event=None) -> None:
-        self.selected_device = self.device_var.get() or "Default"
+        label = self.device_var.get() or "Default"
+        choice = self._device_by_label.get(label) or {"id": "Default", "label": "Default", "name": "Default"}
+        self.selected_device = choice.get("label") or "Default"
+        self.selected_device_id = choice.get("id") or "Default"
+        if self.state.listening:
+            self.device_note.configure(text="Device change applies on the next Start Listening.")
+        else:
+            self.device_note.configure(text="Device change applies on the next Start Listening.")
 
     def _test_self_playback(self) -> None:
         if not self.state.listening or self.engine is None:

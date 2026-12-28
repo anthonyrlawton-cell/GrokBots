@@ -2,6 +2,8 @@
 
 Microphone and loopback handles are opened only when open_*() is called.
 Importing this module does not touch audio devices.
+A user-selected capture endpoint is opened only by ID and never falls back
+to the default device.
 """
 from __future__ import annotations
 
@@ -25,7 +27,7 @@ from ctypes import c_ubyte
 from ctypes.wintypes import DWORD, WORD, UINT
 
 BYTE = c_ubyte
-from typing import Optional
+from typing import Any, Optional
 
 import numpy as np
 
@@ -35,6 +37,9 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "core"))
 from aether_wake_core.resample import resample_linear, to_mono_pcm16  # noqa: E402
+
+from wasapi_errors import WasapiDeviceError  # noqa: E402
+from wasapi_policy import OpenedStream, open_endpoint  # noqa: E402
 
 AUDCLNT_SHAREMODE_SHARED = 0
 AUDCLNT_STREAMFLAGS_LOOPBACK = 0x00020000
@@ -100,6 +105,13 @@ class PROPVARIANT(Structure):
     ]
 
 
+class CtypesHrError(Exception):
+    def __init__(self, hr: int, step: str) -> None:
+        self.hr = int(hr) & 0xFFFFFFFF
+        self.step = step
+        super().__init__(f"{step} failed hr=0x{self.hr:08X}")
+
+
 def _create_enumerator():
     ole32.CoInitializeEx(None, COINIT_MULTITHREADED)
     enumerator = c_void_p()
@@ -107,18 +119,27 @@ def _create_enumerator():
     iid_enum = GUID("{A95664D2-9614-4F35-A746-DE8DB63617E6}")
     hr = ole32.CoCreateInstance(byref(clsid), None, CLSCTX_ALL, byref(iid_enum), byref(enumerator))
     if hr:
-        raise RuntimeError(f"CoCreateInstance MMDeviceEnumerator failed hr=0x{hr:08X}")
+        raise CtypesHrError(hr, "CoCreateInstance")
     return enumerator
 
 
+def _release(punk) -> None:
+    if punk:
+        try:
+            release = _vtbl(punk, 2, c_long)
+            release(punk)
+        except Exception:
+            pass
+
+
 def list_capture_devices() -> list[dict]:
-    """Return Windows capture endpoints as {id, name}. Empty on non-Windows."""
+    """Return Windows capture endpoints as {id, name, label}. Empty on non-Windows."""
     if os.name != "nt":
         return []
     enumerator = _create_enumerator()
     devices: list[dict] = []
+    collection = c_void_p()
     try:
-        collection = c_void_p()
         enum_eps = _vtbl(enumerator, 3, HRESULT, c_int, DWORD, POINTER(c_void_p))
         hr = enum_eps(enumerator, eCapture, DEVICE_STATE_ACTIVE, byref(collection))
         if hr:
@@ -133,17 +154,20 @@ def list_capture_devices() -> list[dict]:
                 continue
             get_id = _vtbl(dev, 5, HRESULT, POINTER(c_wchar_p))
             dev_id = c_wchar_p()
-            name = f"Capture {i}"
-            if get_id(dev, byref(dev_id)) == 0 and dev_id.value:
-                name = _device_friendly_name(dev) or dev_id.value
-                devices.append({"id": dev_id.value, "name": name})
-            release = _vtbl(dev, 2, c_long)
-            release(dev)
-        rel_col = _vtbl(collection, 2, c_long)
-        rel_col(collection)
+            allocated = None
+            try:
+                hr_id = get_id(dev, byref(dev_id))
+                if hr_id == 0 and dev_id.value:
+                    allocated = dev_id.value
+                    name = _device_friendly_name(dev) or allocated
+                    devices.append({"id": allocated, "name": name})
+            finally:
+                if dev_id:
+                    ole32.CoTaskMemFree(dev_id)
+                _release(dev)
+        _release(collection)
     finally:
-        rel_enum = _vtbl(enumerator, 2, c_long)
-        rel_enum(enumerator)
+        _release(enumerator)
     return devices
 
 
@@ -160,113 +184,193 @@ def _device_friendly_name(device) -> str:
     name = ""
     if get_value(store, byref(key), byref(pv)) == 0 and pv.data:
         name = c_wchar_p(pv.data).value or ""
-    rel_store = _vtbl(store, 2, c_long)
-    rel_store(store)
+    _release(store)
     return name
 
 
-class WasapiStream:
-    def __init__(self, loopback: bool = False, device_id: Optional[str] = None) -> None:
+class CtypesWasapiBackend:
+    """Real Windows COM backend used by the shared open/read policy."""
+
+    def __init__(self) -> None:
         if os.name != "nt":
+            raise RuntimeError("WASAPI ctypes backend requires Windows")
+        self.default_opened = False
+        self.selected_opened_ids: list[str] = []
+        self._enumerator = c_void_p()
+        self._mix_ptr = None
+        self._device = c_void_p()
+
+    def create_enumerator(self) -> Any:
+        if self._enumerator:
+            return self._enumerator
+        self._enumerator = _create_enumerator()
+        return self._enumerator
+
+    def get_device(self, device_id: str) -> Any:
+        device = c_void_p()
+        get_device = _vtbl(self._enumerator, 5, HRESULT, c_wchar_p, POINTER(c_void_p))
+        hr = get_device(self._enumerator, device_id, byref(device))
+        if hr:
+            raise CtypesHrError(hr, "GetDevice")
+        self.selected_opened_ids.append(device_id)
+        self._device = device
+        return device
+
+    def get_default_endpoint(self, capture: bool) -> Any:
+        device = c_void_p()
+        data_flow = eCapture if capture else eRender
+        get_default = _vtbl(self._enumerator, 4, HRESULT, c_int, c_int, POINTER(c_void_p))
+        hr = get_default(self._enumerator, data_flow, eConsole, byref(device))
+        if hr:
+            raise CtypesHrError(hr, "GetDefaultAudioEndpoint")
+        self.default_opened = True
+        self._device = device
+        return device
+
+    def activate_client(self, device: Any) -> Any:
+        client = c_void_p()
+        iid_client = GUID("{1CB9AD4C-DBFA-4c32-B178-C2F568A703B2}")
+        activate = _vtbl(device, 3, HRESULT, POINTER(GUID), DWORD, c_void_p, POINTER(c_void_p))
+        hr = activate(device, byref(iid_client), CLSCTX_ALL, None, byref(client))
+        if hr:
+            raise CtypesHrError(hr, "Activate")
+        return client
+
+    def get_mix_format(self, client: Any) -> dict:
+        get_mix = _vtbl(client, 8, HRESULT, POINTER(POINTER(WAVEFORMATEX)))
+        mix = POINTER(WAVEFORMATEX)()
+        hr = get_mix(client, byref(mix))
+        if hr:
+            raise CtypesHrError(hr, "GetMixFormat")
+        self._mix_ptr = mix
+        fmt = mix.contents
+        bits = int(fmt.wBitsPerSample)
+        return {
+            "sample_rate": int(fmt.nSamplesPerSec),
+            "channels": int(fmt.nChannels),
+            "bits": bits,
+            "is_float": fmt.wFormatTag in (WAVE_FORMAT_IEEE_FLOAT, WAVE_FORMAT_EXTENSIBLE) and bits == 32,
+            "format_ptr": mix,
+        }
+
+    def initialize(self, client: Any, mix: dict, loopback: bool) -> None:
+        flags = AUDCLNT_STREAMFLAGS_LOOPBACK if loopback else 0
+        initialize = _vtbl(
+            client, 3, HRESULT, c_int, DWORD, c_uint64, c_uint64, POINTER(WAVEFORMATEX), c_void_p
+        )
+        hr = initialize(client, AUDCLNT_SHAREMODE_SHARED, flags, 2_000_000, 0, mix["format_ptr"], None)
+        if self._mix_ptr is not None:
+            ole32.CoTaskMemFree(self._mix_ptr)
+            self._mix_ptr = None
+        if hr:
+            raise CtypesHrError(hr, "Initialize")
+
+    def get_capture_service(self, client: Any) -> Any:
+        capture = c_void_p()
+        iid_cap = GUID("{C8ADBD64-E71E-48a0-A4DE-185C395CD317}")
+        get_service = _vtbl(client, 14, HRESULT, POINTER(GUID), POINTER(c_void_p))
+        hr = get_service(client, byref(iid_cap), byref(capture))
+        if hr:
+            raise CtypesHrError(hr, "GetService")
+        return capture
+
+    def start(self, client: Any) -> None:
+        start = _vtbl(client, 10, HRESULT)
+        hr = start(client)
+        if hr:
+            raise CtypesHrError(hr, "Start")
+
+    def get_next_packet_size(self, capture: Any) -> int:
+        next_packet = _vtbl(capture, 5, HRESULT, POINTER(c_uint32))
+        packet = c_uint32(0)
+        hr = next_packet(capture, byref(packet))
+        if hr:
+            raise CtypesHrError(hr, "GetNextPacketSize")
+        return int(packet.value)
+
+    def get_buffer(self, capture: Any) -> tuple[np.ndarray, int]:
+        get_buffer = _vtbl(
+            capture, 3, HRESULT, POINTER(POINTER(BYTE)), POINTER(c_uint32), POINTER(DWORD), POINTER(c_uint64), POINTER(c_uint64)
+        )
+        data = POINTER(BYTE)()
+        frames = c_uint32(0)
+        flags = DWORD(0)
+        hr = get_buffer(capture, byref(data), byref(frames), byref(flags), None, None)
+        if hr:
+            raise CtypesHrError(hr, "GetBuffer")
+        n = int(frames.value)
+        # Decode is finished by WasapiStream wrapper; return raw placeholder via stored format.
+        self._last_raw = (data, n, int(flags.value))
+        return np.zeros(0, dtype=np.int16), n
+
+    def release_buffer(self, capture: Any, frames: int) -> None:
+        release = _vtbl(capture, 4, HRESULT, c_uint32)
+        hr = release(capture, frames)
+        if hr:
+            raise CtypesHrError(hr, "ReleaseBuffer")
+
+    def stop(self, client: Any) -> None:
+        try:
+            stop = _vtbl(client, 11, HRESULT)
+            stop(client)
+        except Exception:
+            pass
+
+    def close_stream(self, stream: OpenedStream) -> None:
+        for punk in (stream.capture, stream.client, self._device, self._enumerator):
+            _release(punk)
+        self._enumerator = c_void_p()
+        self._device = c_void_p()
+
+
+class WasapiStream:
+    """Compatibility wrapper around the shared open policy."""
+
+    def __init__(
+        self,
+        loopback: bool = False,
+        device_id: Optional[str] = None,
+        device_label: str = "Default",
+        backend: Optional[CtypesWasapiBackend] = None,
+    ) -> None:
+        if backend is None and os.name != "nt":
             raise RuntimeError("WASAPI ctypes backend requires Windows")
         self.loopback = loopback
         self.device_id = device_id
-        self.sample_rate = 48000
-        self.channels = 2
-        self.bits = 32
-        self.is_float = True
-        self._client = c_void_p()
-        self._capture = c_void_p()
-        self._enumerator = c_void_p()
-        self._device = c_void_p()
-        self._opened = False
-        self._open()
-
-    def _open(self) -> None:
-        ole32.CoInitializeEx(None, COINIT_MULTITHREADED)
-        clsid = GUID("{BCDE0395-E52F-467C-8E3D-C4579291692E}")
-        iid_enum = GUID("{A95664D2-9614-4F35-A746-DE8DB63617E6}")
-        hr = ole32.CoCreateInstance(byref(clsid), None, CLSCTX_ALL, byref(iid_enum), byref(self._enumerator))
-        if hr:
-            raise RuntimeError(f"CoCreateInstance MMDeviceEnumerator failed hr=0x{hr:08X}")
-
-        data_flow = eRender if self.loopback else eCapture
-        opened = False
-        if (not self.loopback) and self.device_id:
-            get_device = _vtbl(self._enumerator, 5, HRESULT, c_wchar_p, POINTER(c_void_p))
-            hr = get_device(self._enumerator, self.device_id, byref(self._device))
-            opened = hr == 0
-        if not opened:
-            get_default = _vtbl(self._enumerator, 4, HRESULT, c_int, c_int, POINTER(c_void_p))
-            hr = get_default(self._enumerator, data_flow, eConsole, byref(self._device))
-            if hr:
-                raise RuntimeError(f"GetDefaultAudioEndpoint failed hr=0x{hr:08X}")
-
-        iid_client = GUID("{1CB9AD4C-DBFA-4c32-B178-C2F568A703B2}")
-        activate = _vtbl(self._device, 3, HRESULT, POINTER(GUID), DWORD, c_void_p, POINTER(c_void_p))
-        hr = activate(self._device, byref(iid_client), CLSCTX_ALL, None, byref(self._client))
-        if hr:
-            raise RuntimeError(f"IAudioClient Activate failed hr=0x{hr:08X}")
-
-        get_mix = _vtbl(self._client, 8, HRESULT, POINTER(POINTER(WAVEFORMATEX)))
-        mix = POINTER(WAVEFORMATEX)()
-        hr = get_mix(self._client, byref(mix))
-        if hr:
-            raise RuntimeError(f"GetMixFormat failed hr=0x{hr:08X}")
-        fmt = mix.contents
-        self.sample_rate = int(fmt.nSamplesPerSec)
-        self.channels = int(fmt.nChannels)
-        self.bits = int(fmt.wBitsPerSample)
-        self.is_float = fmt.wFormatTag in (WAVE_FORMAT_IEEE_FLOAT, WAVE_FORMAT_EXTENSIBLE) and self.bits == 32
-
-        flags = AUDCLNT_STREAMFLAGS_LOOPBACK if self.loopback else 0
-        initialize = _vtbl(
-            self._client, 3, HRESULT, c_int, DWORD, c_uint64, c_uint64, POINTER(WAVEFORMATEX), c_void_p
+        self.device_label = device_label
+        self.backend = backend or CtypesWasapiBackend()
+        self._stream = open_endpoint(
+            self.backend,
+            selection_id=device_id,
+            selection_label=device_label,
+            loopback=loopback,
         )
-        # 100-ns units: 200 ms buffer
-        hr = initialize(self._client, AUDCLNT_SHAREMODE_SHARED, flags, 2_000_000, 0, mix, None)
-        ole32.CoTaskMemFree(mix)
-        if hr:
-            raise RuntimeError(f"IAudioClient Initialize failed hr=0x{hr:08X}")
-
-        iid_cap = GUID("{C8ADBD64-E71E-48a0-A4DE-185C395CD317}")
-        get_service = _vtbl(self._client, 14, HRESULT, POINTER(GUID), POINTER(c_void_p))
-        hr = get_service(self._client, byref(iid_cap), byref(self._capture))
-        if hr:
-            raise RuntimeError(f"GetService IAudioCaptureClient failed hr=0x{hr:08X}")
-
-        start = _vtbl(self._client, 10, HRESULT)
-        hr = start(self._client)
-        if hr:
-            raise RuntimeError(f"IAudioClient Start failed hr=0x{hr:08X}")
+        self.sample_rate = self._stream.sample_rate
+        self.channels = self._stream.channels
+        self.bits = self._stream.bits
+        self.is_float = self._stream.is_float
         self._opened = True
 
     def read_available(self) -> np.ndarray:
         if not self._opened:
-            return np.zeros(0, dtype=np.int16)
-        next_packet = _vtbl(self._capture, 5, HRESULT, POINTER(c_uint32))
-        get_buffer = _vtbl(
-            self._capture, 3, HRESULT, POINTER(POINTER(BYTE)), POINTER(c_uint32), POINTER(DWORD), POINTER(c_uint64), POINTER(c_uint64)
-        )
-        release = _vtbl(self._capture, 4, HRESULT, c_uint32)
+            raise WasapiDeviceError(self.device_label, "GetNextPacketSize", 0x88890004, self.device_id, True)
+        if isinstance(self.backend, CtypesWasapiBackend):
+            return self._read_ctypes()
+        return self._stream.read_available()
+
+    def _read_ctypes(self) -> np.ndarray:
         chunks: list[np.ndarray] = []
         while True:
-            packet = c_uint32(0)
-            hr = next_packet(self._capture, byref(packet))
-            if hr or packet.value == 0:
+            packet = self.backend.get_next_packet_size(self._stream.capture)
+            if packet <= 0:
                 break
-            data = POINTER(BYTE)()
-            frames = c_uint32(0)
-            flags = DWORD(0)
-            hr = get_buffer(self._capture, byref(data), byref(frames), byref(flags), None, None)
-            if hr:
-                break
-            n = int(frames.value)
+            _pcm, frames = self.backend.get_buffer(self._stream.capture)
+            data, n, _flags = self.backend._last_raw
             if n > 0 and data:
                 nbytes = n * self.channels * (self.bits // 8)
                 raw = np.frombuffer(bytes(cast(data, POINTER(BYTE * nbytes)).contents), dtype=np.uint8)
                 chunks.append(self._decode(raw, n))
-            release(self._capture, frames)
+            self.backend.release_buffer(self._stream.capture, frames)
         if not chunks:
             return np.zeros(0, dtype=np.int16)
         mono = np.concatenate(chunks)
@@ -291,10 +395,9 @@ class WasapiStream:
         return np.zeros(frames, dtype=np.int16)
 
     def read_16k(self, n: int) -> np.ndarray:
-        buf = np.zeros(0, dtype=np.int16)
-        # Busy-wait briefly for enough samples; GUI thread uses a worker in the app.
         import time
 
+        buf = np.zeros(0, dtype=np.int16)
         deadline = time.time() + 0.5
         while buf.size < n and time.time() < deadline:
             more = self.read_available()
@@ -311,30 +414,19 @@ class WasapiStream:
     def close(self) -> None:
         if not self._opened:
             return
-        try:
-            stop = _vtbl(self._client, 11, HRESULT)
-            stop(self._client)
-        except Exception:
-            pass
-        for punk in (self._capture, self._client, self._device, self._enumerator):
-            if punk:
-                try:
-                    release = _vtbl(punk, 2, c_long)
-                    release(punk)
-                except Exception:
-                    pass
+        self._stream.close()
         self._opened = False
 
 
 def open_default_capture() -> WasapiStream:
-    return WasapiStream(loopback=False)
+    return WasapiStream(loopback=False, device_id=None, device_label="Default")
 
 
-def open_capture(device_id: Optional[str] = None) -> WasapiStream:
-    if not device_id or device_id in ("Default", "default"):
-        return WasapiStream(loopback=False)
-    return WasapiStream(loopback=False, device_id=device_id)
+def open_capture(device_id: Optional[str] = None, device_label: str = "Default") -> WasapiStream:
+    if not device_id or str(device_id).strip() in ("", "Default", "default"):
+        return WasapiStream(loopback=False, device_id=None, device_label="Default")
+    return WasapiStream(loopback=False, device_id=device_id, device_label=device_label or device_id)
 
 
 def open_default_loopback() -> WasapiStream:
-    return WasapiStream(loopback=True)
+    return WasapiStream(loopback=True, device_id=None, device_label="Default loopback")

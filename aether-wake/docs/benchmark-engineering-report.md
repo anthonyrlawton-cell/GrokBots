@@ -153,6 +153,10 @@ Start RSS before the stream was **186.77 MB**. RSS rose during the first 20 minu
 ```
 aether-wake/.gitignore
 aether-wake/README.md
+aether-wake/challenge-kit/results-template.csv
+aether-wake/challenge-kit/results-template.json
+aether-wake/challenge-kit/results-template.md
+aether-wake/challenge-kit/verify_local_hashes.py
 aether-wake/bench/aether_wake_bench.py
 aether-wake/bench/resources.py
 aether-wake/cli/aether_wake_cli.py
@@ -173,6 +177,7 @@ aether-wake/core/aether_wake_core/wav_io.py
 aether-wake/datasets/synthetic_v1/manifest.json
 aether-wake/docs/benchmark-engineering-report.md
 aether-wake/docs/integration-contract.md
+aether-wake/docs/real-mic-challenge-kit.md
 aether-wake/docs/portability-android-wearos.md
 aether-wake/include/aether_wake.h
 aether-wake/models/MODEL_MANIFEST.json
@@ -185,11 +190,15 @@ aether-wake/scripts/generate_dataset.py
 aether-wake/tests/conftest.py
 aether-wake/tests/helpers.py
 aether-wake/tests/test_engine.py
+aether-wake/tests/test_wasapi_device.py
 aether-wake/windows-app/aether_wake_app.py
 aether-wake/windows-app/app_state.py
 aether-wake/windows-app/self_playback.py
 aether-wake/windows-app/wasapi_capture.py
 aether-wake/windows-app/wasapi_ctypes.py
+aether-wake/windows-app/wasapi_errors.py
+aether-wake/windows-app/wasapi_mock.py
+aether-wake/windows-app/wasapi_policy.py
 ```
 
 Every path is under `aether-wake/`. No model zip, unpacked weights, or generated WAV files are committed.

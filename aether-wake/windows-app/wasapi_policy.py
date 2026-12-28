@@ -1,0 +1,237 @@
+"""Platform-independent WASAPI open/read policy.
+
+A user-selected endpoint is opened only by ID. Any failure raises
+WasapiDeviceError and never calls GetDefaultAudioEndpoint.
+"""
+from __future__ import annotations
+
+from typing import Any, Optional, Protocol
+
+import numpy as np
+
+from wasapi_errors import WasapiDeviceError
+
+DEFAULT_LABEL = "Default"
+
+
+def is_default_selection(value: Optional[str]) -> bool:
+    if value is None:
+        return True
+    text = str(value).strip()
+    return text == "" or text.lower() == "default"
+
+
+def short_endpoint_suffix(device_id: str) -> str:
+    cleaned = "".join(ch for ch in device_id if ch.isalnum())
+    if len(cleaned) >= 8:
+        return cleaned[-8:]
+    return cleaned or "unknown"
+
+
+def decorate_device_choices(devices: list[dict]) -> list[dict]:
+    """Always append a short endpoint-ID suffix so duplicate names stay distinct."""
+    choices = []
+    for item in devices:
+        device_id = str(item.get("id") or "")
+        name = str(item.get("name") or device_id or "Capture device")
+        label = f"{name} [{short_endpoint_suffix(device_id)}]"
+        choices.append({"id": device_id, "name": name, "label": label})
+    return choices
+
+
+class WasapiBackend(Protocol):
+    default_opened: bool
+    selected_opened_ids: list[str]
+
+    def create_enumerator(self) -> Any: ...
+    def get_device(self, device_id: str) -> Any: ...
+    def get_default_endpoint(self, capture: bool) -> Any: ...
+    def activate_client(self, device: Any) -> Any: ...
+    def get_mix_format(self, client: Any) -> dict: ...
+    def initialize(self, client: Any, mix: dict, loopback: bool) -> None: ...
+    def get_capture_service(self, client: Any) -> Any: ...
+    def start(self, client: Any) -> None: ...
+    def get_next_packet_size(self, capture: Any) -> int: ...
+    def get_buffer(self, capture: Any) -> tuple[np.ndarray, int]: ...
+    def release_buffer(self, capture: Any, frames: int) -> None: ...
+    def stop(self, client: Any) -> None: ...
+    def close_stream(self, stream: "OpenedStream") -> None: ...
+
+
+class OpenedStream:
+    def __init__(
+        self,
+        backend: WasapiBackend,
+        client: Any,
+        capture: Any,
+        mix: dict,
+        device_label: str,
+        device_id: Optional[str],
+        selected: bool,
+        loopback: bool,
+    ) -> None:
+        self.backend = backend
+        self.client = client
+        self.capture = capture
+        self.sample_rate = int(mix.get("sample_rate", 48000))
+        self.channels = int(mix.get("channels", 2))
+        self.bits = int(mix.get("bits", 32))
+        self.is_float = bool(mix.get("is_float", True))
+        self.device_label = device_label
+        self.device_id = device_id
+        self.selected = selected
+        self.loopback = loopback
+        self._opened = True
+        self._pending = np.zeros(0, dtype=np.int16)
+
+    def _fail(self, step: str, hr: int) -> None:
+        raise WasapiDeviceError(
+            self.device_label,
+            step,
+            hr,
+            device_id=self.device_id,
+            selected=self.selected,
+        )
+
+    def read_available(self) -> np.ndarray:
+        if not self._opened:
+            self._fail("GetNextPacketSize", 0x88890004)
+        chunks: list[np.ndarray] = []
+        while True:
+            try:
+                packet = int(self.backend.get_next_packet_size(self.capture))
+            except WasapiDeviceError:
+                raise
+            except Exception as exc:  # noqa: BLE001
+                hr = getattr(exc, "hr", 0x88890004)
+                self._fail("GetNextPacketSize", hr)
+            if packet <= 0:
+                break
+            try:
+                pcm, frames = self.backend.get_buffer(self.capture)
+            except WasapiDeviceError:
+                raise
+            except Exception as exc:  # noqa: BLE001
+                hr = getattr(exc, "hr", 0x88890004)
+                self._fail("GetBuffer", hr)
+            if frames > 0 and pcm.size:
+                chunks.append(np.asarray(pcm, dtype=np.int16).reshape(-1))
+            try:
+                self.backend.release_buffer(self.capture, frames)
+            except WasapiDeviceError:
+                raise
+            except Exception as exc:  # noqa: BLE001
+                hr = getattr(exc, "hr", 0x88890004)
+                self._fail("ReleaseBuffer", hr)
+        if not chunks:
+            return np.zeros(0, dtype=np.int16)
+        return np.concatenate(chunks)
+
+    def read_16k(self, n: int) -> np.ndarray:
+        import time
+
+        deadline = time.time() + 0.5
+        while self._pending.size < n and time.time() < deadline:
+            more = self.read_available()
+            if more.size:
+                if self.sample_rate != 16000:
+                    from aether_wake_core.resample import resample_linear
+
+                    more = resample_linear(more, self.sample_rate, 16000)
+                self._pending = np.concatenate((self._pending, more))
+            else:
+                time.sleep(0.005)
+        if self._pending.size < n:
+            pad = np.zeros(n, dtype=np.int16)
+            pad[: self._pending.size] = self._pending
+            self._pending = np.zeros(0, dtype=np.int16)
+            return pad
+        out = self._pending[:n]
+        self._pending = self._pending[n:]
+        return out
+
+    def close(self) -> None:
+        if not self._opened:
+            return
+        try:
+            self.backend.stop(self.client)
+        except Exception:
+            pass
+        try:
+            self.backend.close_stream(self)
+        except Exception:
+            pass
+        self._opened = False
+
+
+def _raise_step(label: str, step: str, exc: Exception, device_id: Optional[str], selected: bool) -> None:
+    if isinstance(exc, WasapiDeviceError):
+        raise exc
+    hr = getattr(exc, "hr", 0x80004005)
+    raise WasapiDeviceError(label, step, hr, device_id=device_id, selected=selected) from exc
+
+
+def open_endpoint(
+    backend: WasapiBackend,
+    *,
+    selection_id: Optional[str],
+    selection_label: str,
+    loopback: bool = False,
+) -> OpenedStream:
+    selected = (not loopback) and (not is_default_selection(selection_id))
+    label = selection_label or (selection_id or DEFAULT_LABEL)
+    device_id = None if is_default_selection(selection_id) else str(selection_id)
+
+    try:
+        backend.create_enumerator()
+    except Exception as exc:  # noqa: BLE001
+        _raise_step(label, "CoCreateInstance", exc, device_id, selected)
+
+    device = None
+    if loopback or not selected:
+        try:
+            device = backend.get_default_endpoint(capture=not loopback)
+        except Exception as exc:  # noqa: BLE001
+            _raise_step(DEFAULT_LABEL if not loopback else "Default loopback", "GetDefaultAudioEndpoint", exc, None, False)
+        label = DEFAULT_LABEL if not loopback else "Default loopback"
+        selected = False
+        device_id = None
+    else:
+        try:
+            device = backend.get_device(device_id or "")
+        except Exception as exc:  # noqa: BLE001
+            _raise_step(label, "GetDevice", exc, device_id, True)
+        # Selected path must never call GetDefaultAudioEndpoint.
+
+    client = None
+    mix = None
+    capture = None
+    steps = (
+        ("Activate", lambda: backend.activate_client(device)),
+        ("GetMixFormat", lambda: backend.get_mix_format(client)),
+        ("Initialize", lambda: backend.initialize(client, mix, loopback)),
+        ("GetService", lambda: backend.get_capture_service(client)),
+        ("Start", lambda: backend.start(client)),
+    )
+    for step, action in steps:
+        try:
+            result = action()
+        except Exception as exc:  # noqa: BLE001
+            _raise_step(label, step, exc, device_id, selected)
+        if step == "Activate":
+            client = result
+        elif step == "GetMixFormat":
+            mix = result
+        elif step == "GetService":
+            capture = result
+
+    return OpenedStream(
+        backend=backend,
+        client=client,
+        capture=capture,
+        mix=mix or {},
+        device_label=label,
+        device_id=device_id,
+        selected=selected,
+        loopback=loopback,
+    )
