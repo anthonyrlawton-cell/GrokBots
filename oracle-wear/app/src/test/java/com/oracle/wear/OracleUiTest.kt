@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -306,6 +307,31 @@ class OracleUiTest {
         compose.onNodeWithText("3s").assertIsDisplayed()
         compose.onNodeWithContentDescription("Recording time remaining 3 seconds").assertIsDisplayed()
         assertInlineCopyRoom()
+    }
+
+    @Test
+    fun m2bErrorCopyHasTalkBackText() {
+        val controller = controller()
+        val copy = "ORACLE gateway version mismatch"
+        compose.setContent {
+            OracleApp(
+                model = OracleUiModel(
+                    phase = OraclePhase.ERROR,
+                    paired = true,
+                    connectionLabel = "Connected",
+                    errorTitle = copy,
+                    errorSubLabel = "Not resent automatically",
+                    liveAnnouncement = copy
+                ),
+                controller = controller,
+                onTalkRequested = {}
+            )
+        }
+        compose.onNodeWithText(copy).assertIsDisplayed()
+        compose.onAllNodesWithContentDescription(copy)[0].assertIsDisplayed()
+        assertTrue(com.oracle.wear.config.OracleConfig.COPY_GATEWAY_VERSION == copy)
+        assertTrue(com.oracle.wear.config.OracleConfig.COPY_SESSION_UNAVAILABLE == "ORACLE session unavailable")
+        assertTrue(com.oracle.wear.config.OracleConfig.COPY_TLS_FAILED == "Secure connection to ORACLE failed")
     }
 
     @Test

@@ -406,9 +406,10 @@ class OracleController(
         }
     }
 
-    private fun connectFailureCopy(): String? = when (transport.lastConnectFailure) {
+    private fun connectFailureCopy(): String? = transport.lastConnectUserMessage ?: when (transport.lastConnectFailure) {
         FailureCode.PROTOCOL_MISMATCH -> OracleConfig.COPY_BRIDGE_VERSION
         FailureCode.UNAUTHORIZED_NODE -> OracleConfig.COPY_UNAUTHORIZED_PHONE
+        FailureCode.UNPAIRED_OR_REVOKED -> OracleConfig.COPY_401
         else -> null
     }
 

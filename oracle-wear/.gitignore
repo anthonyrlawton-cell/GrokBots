@@ -6,6 +6,8 @@ build/
 app/build/
 bridge-core/build/
 phone-fixture/build/
+phone-bridge/build/
+disposable-gateway/build/
 local.properties
 .idea/
 *.iml
@@ -14,3 +16,5 @@ captures/
 .externalNativeBuild/
 *.keystore
 *.jks
+*.p12
+*.pem

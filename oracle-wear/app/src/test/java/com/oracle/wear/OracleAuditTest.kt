@@ -99,6 +99,14 @@ class OracleAuditTest {
         assertTrue(fixtureGradle.contains("applicationId = \"com.oracle.wear\""))
         assertFalse(fixtureGradle.contains("com.projectoracle.mobile"))
         assertFalse(fixtureGradle.contains("signingConfigs"))
+        val phoneBridgeGradle = File(wearRoot, "phone-bridge/build.gradle.kts").readText()
+        assertFalse(phoneBridgeGradle.contains("applicationId"))
+        assertFalse(phoneBridgeGradle.contains("signingConfigs"))
+        val appGradle = File(moduleRoot, "build.gradle.kts").readText()
+        assertFalse(appGradle.contains("implementation(project(\":phone-bridge\"))"))
+        val settings = File(wearRoot, "settings.gradle.kts").readText()
+        assertTrue(settings.contains(":phone-bridge"))
+        assertTrue(settings.contains(":disposable-gateway"))
     }
 
     @Test
@@ -116,7 +124,8 @@ class OracleAuditTest {
         val roots = listOf(
             File(moduleRoot, "src/main/java"),
             File(wearRoot, "bridge-core/src/main/java"),
-            File(wearRoot, "phone-fixture/src/main/java")
+            File(wearRoot, "phone-fixture/src/main/java"),
+            File(wearRoot, "phone-bridge/src/main/java")
         )
         return roots.filter { it.exists() }.flatMap { root ->
             root.walkTopDown().filter { it.extension == "kt" }.toList()

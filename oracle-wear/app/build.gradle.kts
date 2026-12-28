@@ -13,7 +13,7 @@ android {
         minSdk = 30
         targetSdk = 35
         versionCode = 1
-        versionName = "1.0.0-m2a"
+        versionName = "1.0.0-m2b"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -28,7 +28,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // Intentionally unsigned: no release signing for Milestone 2A (AC-M2A-38).
+            // Intentionally unsigned: no release signing for Milestone 2B.
         }
     }
 
@@ -101,4 +101,6 @@ dependencies {
     testImplementation("androidx.test.ext:junit:1.2.1")
     testImplementation("androidx.compose.ui:ui-test-junit4")
     testImplementation("androidx.wear.compose:compose-material3:$wearCompose")
+    testImplementation(project(":phone-bridge"))
+    testImplementation(project(":disposable-gateway"))
 }

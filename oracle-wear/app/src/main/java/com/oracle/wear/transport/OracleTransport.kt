@@ -103,6 +103,8 @@ interface OracleTransport {
         get() = false
     val lastConnectFailure: FailureCode?
         get() = null
+    val lastConnectUserMessage: String?
+        get() = null
 
     suspend fun pair(): Result<PairingInfo>
     suspend fun unpair(): Result<Unit>

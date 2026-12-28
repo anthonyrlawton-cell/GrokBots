@@ -203,7 +203,10 @@ private fun InlineCopy(model: OracleUiModel) {
                     fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics {
+                        contentDescription = model.errorTitle ?: OracleConfig.COPY_CONNECTION_LOST
+                    }
                 )
                 Text(
                     text = model.errorSubLabel ?: OracleConfig.COPY_NOT_RESENT,

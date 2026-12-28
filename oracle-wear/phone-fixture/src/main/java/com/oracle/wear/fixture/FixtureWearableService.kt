@@ -7,6 +7,9 @@ import com.google.android.gms.wearable.WearableListenerService
 import com.oracle.wear.bridge.BridgeLimits
 import com.oracle.wear.bridge.ChannelFraming
 import com.oracle.wear.bridge.SyntheticPhoneFixture
+import com.oracle.wear.phonebridge.PhoneBridgeHost
+import com.oracle.wear.phonebridge.PhoneBridgeRuntime
+import com.oracle.wear.phonebridge.gateway.GatewayConfigProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -14,30 +17,48 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
 /**
- * Receives proposed Watch <-> Phone bridge traffic over MessageClient / ChannelClient.
- * Uses MessageClient and ChannelClient only. Never contacts a real PC.
+ * Debug wrapper. M2A simulated mode keeps [SyntheticPhoneFixture].
+ * M2B mode delegates to the reviewable [PhoneBridgeRuntime].
  */
 class FixtureWearableService : WearableListenerService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var fixture: SyntheticPhoneFixture
-    private lateinit var link: ServiceBridgeLink
+    private lateinit var fixtureLink: ServiceBridgeLink
+    private lateinit var runtime: PhoneBridgeRuntime
+    private lateinit var runtimeLink: ServiceBridgeLink
 
     override fun onCreate() {
         super.onCreate()
-        link = ServiceBridgeLink()
+        fixtureLink = ServiceBridgeLink()
+        runtimeLink = ServiceBridgeLink()
         fixture = SyntheticPhoneFixture(
             scope = scope,
-            link = link,
+            link = fixtureLink,
             watchNodeId = ""
         )
         fixture.start()
+        runtime = PhoneBridgeRuntime(
+            scope = scope,
+            link = runtimeLink,
+            configProvider = GatewayConfigProvider { PhoneBridgeHost.config }
+        )
+        runtime.start()
+        PhoneBridgeHost.runtime = runtime
+        PhoneBridgeHost.config?.let { runtime.configure(it) }
     }
 
     override fun onMessageReceived(messageEvent: MessageEvent) {
-        fixture.authorizedWatchNodeId = messageEvent.sourceNodeId
-        fixture.watchNodeId = messageEvent.sourceNodeId
-        fixture.scenario = FixtureRuntime.scenario
-        fixture.onMessage(messageEvent.sourceNodeId, messageEvent.path, messageEvent.data ?: ByteArray(0))
+        FixtureRuntime.pendingWatchNodeId = messageEvent.sourceNodeId
+        if (FixtureRuntime.mode == FixtureMode.M2B_DISPOSABLE) {
+            val authorized = FixtureRuntime.authorizedWatchNodeId
+            if (authorized != null) runtime.authorizeWatch(authorized)
+            runtime.onMessage(messageEvent.sourceNodeId, messageEvent.path, messageEvent.data ?: ByteArray(0))
+        } else {
+            fixture.authorizedWatchNodeId = messageEvent.sourceNodeId
+            fixture.watchNodeId = messageEvent.sourceNodeId
+            fixture.scenario = FixtureRuntime.scenario
+            fixture.onMessage(messageEvent.sourceNodeId, messageEvent.path, messageEvent.data ?: ByteArray(0))
+        }
     }
 
     override fun onChannelOpened(channel: ChannelClient.Channel) {
@@ -46,10 +67,18 @@ class FixtureWearableService : WearableListenerService() {
                 val input = Wearable.getChannelClient(this@FixtureWearableService).getInputStream(channel).await()
                 val framed = ChannelFraming.readFramed(input, BridgeLimits.MAX_UTTERANCE_BYTES)
                 val encoded = ChannelFraming.encode(framed.metadata, framed.payload)
-                fixture.watchNodeId = channel.nodeId
-                fixture.authorizedWatchNodeId = channel.nodeId
-                fixture.scenario = FixtureRuntime.scenario
-                fixture.onChannel(channel.nodeId, channel.path, encoded)
+                FixtureRuntime.pendingWatchNodeId = channel.nodeId
+                if (FixtureRuntime.mode == FixtureMode.M2B_DISPOSABLE) {
+                    val authorized = FixtureRuntime.authorizedWatchNodeId
+                    if (authorized != null) runtime.authorizeWatch(authorized)
+                    runtime.onChannel(channel.nodeId, channel.path, encoded)
+                } else {
+                    fixture.watchNodeId = channel.nodeId
+                    fixture.authorizedWatchNodeId = channel.nodeId
+                    fixture.scenario = FixtureRuntime.scenario
+                    fixture.onChannel(channel.nodeId, channel.path, encoded)
+                }
+                FixtureRuntime.turnsHandled += 1
             } catch (_: Throwable) {
                 Wearable.getChannelClient(this@FixtureWearableService).close(channel)
             }
@@ -58,6 +87,7 @@ class FixtureWearableService : WearableListenerService() {
 
     override fun onDestroy() {
         fixture.stop()
+        runtime.stop()
         super.onDestroy()
     }
 

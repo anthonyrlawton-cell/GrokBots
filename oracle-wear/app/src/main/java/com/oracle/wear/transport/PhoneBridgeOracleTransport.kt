@@ -87,6 +87,11 @@ class PhoneBridgeOracleTransport(
         private set
     override val lastConnectFailure: FailureCode?
         get() = lastConnectError
+    @Volatile
+    var lastConnectCopy: String? = null
+        private set
+    override val lastConnectUserMessage: String?
+        get() = lastConnectCopy
 
     private var helloWaiter: CompletableDeferred<BridgeEnvelope>? = null
     private var activeRequestId: String? = null
@@ -173,6 +178,7 @@ class PhoneBridgeOracleTransport(
         }
         if (ack.protocolVersion != BridgeLimits.PROTOCOL_VERSION) {
             lastConnectError = FailureCode.PROTOCOL_MISMATCH
+            lastConnectCopy = OracleConfig.COPY_BRIDGE_VERSION
             _connectionState.value = TransportConnectionState.DISCONNECTED
             debugLog += "protocol_mismatch"
             return Result.failure(IllegalStateException(OracleConfig.COPY_BRIDGE_VERSION))
@@ -181,15 +187,14 @@ class PhoneBridgeOracleTransport(
         if (ack.extras.bool("ok") == false || ack.sessionHandle.isNullOrBlank()) {
             lastConnectError = when (code) {
                 "PROTOCOL_MISMATCH" -> FailureCode.PROTOCOL_MISMATCH
-                else -> FailureCode.UNAUTHORIZED_NODE
+                "401", "STATUS_UNPAIRED" -> FailureCode.UNPAIRED_OR_REVOKED
+                "UNAUTHORIZED_NODE" -> FailureCode.UNAUTHORIZED_NODE
+                else -> FailureCode.GATEWAY_ERROR
             }
             _connectionState.value = TransportConnectionState.DISCONNECTED
             debugLog += "hello_rejected:$code"
-            val copy = if (lastConnectError == FailureCode.PROTOCOL_MISMATCH) {
-                OracleConfig.COPY_BRIDGE_VERSION
-            } else {
-                OracleConfig.COPY_UNAUTHORIZED_PHONE
-            }
+            val copy = helloFailureCopy(code)
+            lastConnectCopy = copy
             return Result.failure(IllegalStateException(copy))
         }
         sessionHandle = ack.sessionHandle
@@ -428,7 +433,7 @@ class PhoneBridgeOracleTransport(
         cancelTimers()
         val codeValue = envelope.extras["code"]
         val reason = envelope.extras.str("reason")
-        val speakFailed = reason == "SPEAK_FAILED"
+        val speakFailed = reason == "SPEAK_FAILED" || reason == "SPEAK_TIMEOUT"
         if (speakFailed && !pendingReplyText.isNullOrBlank()) {
             displayedRequestId = requestId
             terminal += requestId
@@ -441,7 +446,11 @@ class PhoneBridgeOracleTransport(
                     latencyMs = pendingLatency,
                     reused = pendingReused,
                     speechId = pendingSpeechId,
-                    readyCue = OracleConfig.COPY_VOICE_UNAVAILABLE
+                    readyCue = if (reason == "SPEAK_TIMEOUT") {
+                        OracleConfig.COPY_VOICE_TIMEOUT
+                    } else {
+                        OracleConfig.COPY_VOICE_UNAVAILABLE
+                    }
                 )
             )
             return
@@ -672,9 +681,27 @@ class PhoneBridgeOracleTransport(
                 "PROTOCOL_MISMATCH" -> FailureCode.PROTOCOL_MISMATCH to OracleConfig.COPY_BRIDGE_VERSION
                 "UNAUTHORIZED_NODE" -> FailureCode.UNAUTHORIZED_NODE to OracleConfig.COPY_UNAUTHORIZED_PHONE
                 "TIMEOUT" -> FailureCode.TIMEOUT to OracleConfig.COPY_CHAT_TIMEOUT
+                "STATUS_UNPAIRED" -> FailureCode.UNPAIRED_OR_REVOKED to OracleConfig.COPY_401
+                "STATUS_VERSION_MISMATCH" -> FailureCode.GATEWAY_ERROR to OracleConfig.COPY_GATEWAY_VERSION
+                "STATUS_EPOCH_INVALID", "STATUS_MALFORMED" -> FailureCode.GATEWAY_ERROR to OracleConfig.COPY_SESSION_UNAVAILABLE
+                "TLS_PIN_MISMATCH", "TLS_CERT_INVALID" -> FailureCode.GATEWAY_ERROR to OracleConfig.COPY_TLS_FAILED
+                "GATEWAY_REDIRECT_REJECTED" -> FailureCode.GATEWAY_ERROR to OracleConfig.COPY_UNEXPECTED_ERROR
+                "CONNECTION_LOST" -> FailureCode.DISCONNECTED to OracleConfig.COPY_CONNECTION_LOST
+                "EMPTY_INPUT" -> FailureCode.EMPTY_INPUT to OracleConfig.COPY_EMPTY
+                "TOO_LONG" -> FailureCode.INVALID_INPUT to OracleConfig.COPY_TOO_LONG
                 else -> FailureCode.GATEWAY_ERROR to OracleConfig.COPY_UNEXPECTED_ERROR
             }
         }
+    }
+
+    private fun helloFailureCopy(code: String?): String = when (code) {
+        "PROTOCOL_MISMATCH" -> OracleConfig.COPY_BRIDGE_VERSION
+        "401", "STATUS_UNPAIRED" -> OracleConfig.COPY_401
+        "STATUS_VERSION_MISMATCH" -> OracleConfig.COPY_GATEWAY_VERSION
+        "STATUS_EPOCH_INVALID", "STATUS_MALFORMED" -> OracleConfig.COPY_SESSION_UNAVAILABLE
+        "TLS_PIN_MISMATCH", "TLS_CERT_INVALID" -> OracleConfig.COPY_TLS_FAILED
+        "UNAUTHORIZED_NODE" -> OracleConfig.COPY_UNAUTHORIZED_PHONE
+        else -> OracleConfig.COPY_UNAUTHORIZED_PHONE
     }
 
     private fun fixturePairing(nodeId: String): PairingInfo = PairingInfo(

@@ -103,6 +103,8 @@ object OracleConfig {
     const val MOCK_BRIDGE_DISPLAY_NAME = "Mock Gateway (Simulated)"
     const val BRIDGE_FIXTURE_DISPLAY_NAME = "Phone Bridge Fixture (Synthetic)"
     const val BRIDGE_FIXTURE_COPY = "Phone Bridge Fixture (Synthetic) — test data only"
+    const val BRIDGE_DISPOSABLE_DISPLAY_NAME = "Phone Bridge (Disposable Gateway Test)"
+    const val BRIDGE_DISPOSABLE_COPY = "Phone Bridge (Disposable Gateway Test) — synthetic data only"
     const val MOCK_TRANSCRIPT = "Check my schedule today"
     const val MOCK_RESPONSE = "You have two meetings after 2 PM."
     const val MOCK_GATEWAY_ERROR = "ORACLE laptop unavailable"
@@ -135,4 +137,7 @@ object OracleConfig {
     const val COPY_TOO_LONG = "That was too long for ORACLE"
     const val COPY_BRIDGE_VERSION = "Bridge version mismatch"
     const val COPY_UNAUTHORIZED_PHONE = "This phone isn't authorized"
+    const val COPY_GATEWAY_VERSION = "ORACLE gateway version mismatch"
+    const val COPY_SESSION_UNAVAILABLE = "ORACLE session unavailable"
+    const val COPY_TLS_FAILED = "Secure connection to ORACLE failed"
 }

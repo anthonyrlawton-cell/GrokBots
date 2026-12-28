@@ -61,6 +61,8 @@ class FakeSpeechPlayer(
     var lastStopAtMs: Long = 0L
     var lastPlayAtMs: Long = 0L
     var lastPayloadSize: Int = 0
+    var lastPayload: ByteArray? = null
+    var lastRateHz: Int = 0
     var mutedFlag: Boolean = false
 
     override fun setMuted(muted: Boolean) {
@@ -70,6 +72,9 @@ class FakeSpeechPlayer(
 
     override suspend fun play(audioBytes: ByteArray) {
         lastPayloadSize = audioBytes.size
+        lastPayload = audioBytes
+        lastRateHz = (com.oracle.wear.bridge.WavCodec.parseReply(audioBytes) as? com.oracle.wear.bridge.WavParseResult.Ok)
+            ?.format?.sampleRateHz ?: 0
         playCount++
         isPlaying = true
         lastPlayAtMs = System.currentTimeMillis()
