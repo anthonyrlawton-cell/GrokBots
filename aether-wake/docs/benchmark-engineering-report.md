@@ -119,4 +119,43 @@ Targets: recall `>= 95.0%` **PASS** on this synthetic suite; `0.0 FA/hr` over `>
 
 ## `git diff --name-only main...HEAD`
 
-Filled after commit.
+```
+aether-wake/.gitignore
+aether-wake/README.md
+aether-wake/bench/aether_wake_bench.py
+aether-wake/cli/aether_wake_cli.py
+aether-wake/core/__init__.py
+aether-wake/core/aether_wake_core/__init__.py
+aether-wake/core/aether_wake_core/aec.py
+aether-wake/core/aether_wake_core/constants.py
+aether-wake/core/aether_wake_core/engine.py
+aether-wake/core/aether_wake_core/frontend.py
+aether-wake/core/aether_wake_core/grammar.py
+aether-wake/core/aether_wake_core/ipc.py
+aether-wake/core/aether_wake_core/preroll.py
+aether-wake/core/aether_wake_core/protocol.py
+aether-wake/core/aether_wake_core/resample.py
+aether-wake/core/aether_wake_core/resources.py
+aether-wake/core/aether_wake_core/verifier.py
+aether-wake/core/aether_wake_core/wav_io.py
+aether-wake/datasets/synthetic_v1/manifest.json
+aether-wake/docs/benchmark-engineering-report.md
+aether-wake/docs/integration-contract.md
+aether-wake/docs/portability-android-wearos.md
+aether-wake/include/aether_wake.h
+aether-wake/models/MODEL_MANIFEST.json
+aether-wake/pytest.ini
+aether-wake/reports/.gitkeep
+aether-wake/requirements.txt
+aether-wake/scripts/fetch_model.py
+aether-wake/scripts/generate_dataset.py
+aether-wake/tests/conftest.py
+aether-wake/tests/helpers.py
+aether-wake/tests/test_engine.py
+aether-wake/windows-app/aether_wake_app.py
+aether-wake/windows-app/app_state.py
+aether-wake/windows-app/wasapi_capture.py
+aether-wake/windows-app/wasapi_ctypes.py
+```
+
+Every path is under `aether-wake/`.
