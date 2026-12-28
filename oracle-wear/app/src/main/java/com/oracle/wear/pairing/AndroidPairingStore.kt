@@ -14,7 +14,8 @@ class AndroidPairingStore(context: Context) : PairingStore {
         val id = prefs.getString(OracleConfig.PREF_PAIRING_ID, null) ?: return null
         val name = prefs.getString(OracleConfig.PREF_BRIDGE_DISPLAY_NAME, null) ?: return null
         val simulated = prefs.getBoolean(OracleConfig.PREF_IS_SIMULATED, true)
-        return PairingInfo(id, name, simulated)
+        val nodeId = prefs.getString(OracleConfig.PREF_AUTHORIZED_NODE_ID, null)
+        return PairingInfo(id, name, simulated, nodeId)
     }
 
     override fun save(info: PairingInfo) {
@@ -22,6 +23,7 @@ class AndroidPairingStore(context: Context) : PairingStore {
             .putString(OracleConfig.PREF_PAIRING_ID, info.pairingId)
             .putString(OracleConfig.PREF_BRIDGE_DISPLAY_NAME, info.bridgeDisplayName)
             .putBoolean(OracleConfig.PREF_IS_SIMULATED, info.isSimulated)
+            .putString(OracleConfig.PREF_AUTHORIZED_NODE_ID, info.authorizedNodeId)
             .apply()
     }
 

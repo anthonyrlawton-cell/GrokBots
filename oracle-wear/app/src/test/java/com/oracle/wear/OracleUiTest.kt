@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -88,6 +89,7 @@ class OracleUiTest {
             )
         }
         compose.onNodeWithText("LISTENING").assertIsDisplayed()
+        compose.onNodeWithText("Listening...").assertIsDisplayed()
         compose.onNodeWithText("Stop").assertIsDisplayed()
         compose.onNodeWithContentDescription("Cancel listening without sending")
             .assertWidthIsAtLeast(48.dp)
@@ -125,6 +127,51 @@ class OracleUiTest {
         assertOrbStatic()
         compose.onNodeWithContentDescription("Retry")
             .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun protocolMismatchAndUnauthorizedCopyAreVisible() {
+        val controller = controller()
+        compose.setContent {
+            OracleApp(
+                model = OracleUiModel(
+                    phase = OraclePhase.ERROR,
+                    paired = true,
+                    connectionLabel = "Offline",
+                    errorTitle = "Bridge version mismatch",
+                    errorSubLabel = "Tap Connect to try again",
+                    inlineText = "Bridge version mismatch",
+                    liveAnnouncement = "Bridge version mismatch"
+                ),
+                controller = controller,
+                onTalkRequested = {}
+            )
+        }
+        compose.onNodeWithText("Bridge version mismatch").assertIsDisplayed()
+        compose.onNodeWithText("ERROR").assertIsDisplayed()
+        assertInlineCopyRoom()
+    }
+
+    @Test
+    fun unauthorizedPhoneCopyIsVisible() {
+        val controller = controller()
+        compose.setContent {
+            OracleApp(
+                model = OracleUiModel(
+                    phase = OraclePhase.ERROR,
+                    paired = true,
+                    connectionLabel = "Offline",
+                    errorTitle = "This phone isn't authorized",
+                    errorSubLabel = "Tap Connect to try again",
+                    inlineText = "This phone isn't authorized",
+                    liveAnnouncement = "This phone isn't authorized"
+                ),
+                controller = controller,
+                onTalkRequested = {}
+            )
+        }
+        compose.onNodeWithText("This phone isn't authorized").assertIsDisplayed()
+        assertInlineCopyRoom()
     }
 
     @Test
@@ -238,6 +285,53 @@ class OracleUiTest {
             .assertHeightIsAtLeast(48.dp)
         compose.onNodeWithContentDescription("Cancel pairing")
             .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun listeningCountdownHasTalkBackLabel() {
+        val controller = controller()
+        compose.setContent {
+            OracleApp(
+                model = OracleUiModel(
+                    phase = OraclePhase.LISTENING,
+                    paired = true,
+                    listenWarn = true,
+                    listenCountdownSec = 3,
+                    listenProgress = 0.8f,
+                    liveAnnouncement = "Listening"
+                ),
+                controller = controller,
+                onTalkRequested = {}
+            )
+        }
+        compose.onNodeWithText("3s").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Recording time remaining 3 seconds").assertIsDisplayed()
+        assertInlineCopyRoom()
+    }
+
+    @Test
+    fun m2bErrorCopyHasTalkBackText() {
+        val controller = controller()
+        val copy = "ORACLE gateway version mismatch"
+        compose.setContent {
+            OracleApp(
+                model = OracleUiModel(
+                    phase = OraclePhase.ERROR,
+                    paired = true,
+                    connectionLabel = "Connected",
+                    errorTitle = copy,
+                    errorSubLabel = "Not resent automatically",
+                    liveAnnouncement = copy
+                ),
+                controller = controller,
+                onTalkRequested = {}
+            )
+        }
+        compose.onNodeWithText(copy).assertIsDisplayed()
+        compose.onAllNodesWithContentDescription(copy)[0].assertIsDisplayed()
+        assertTrue(com.oracle.wear.config.OracleConfig.COPY_GATEWAY_VERSION == copy)
+        assertTrue(com.oracle.wear.config.OracleConfig.COPY_SESSION_UNAVAILABLE == "ORACLE session unavailable")
+        assertTrue(com.oracle.wear.config.OracleConfig.COPY_TLS_FAILED == "Secure connection to ORACLE failed")
     }
 
     @Test

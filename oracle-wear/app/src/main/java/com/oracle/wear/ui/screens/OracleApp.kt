@@ -203,7 +203,10 @@ private fun InlineCopy(model: OracleUiModel) {
                     fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics {
+                        contentDescription = model.errorTitle ?: OracleConfig.COPY_CONNECTION_LOST
+                    }
                 )
                 Text(
                     text = model.errorSubLabel ?: OracleConfig.COPY_NOT_RESENT,
@@ -213,15 +216,27 @@ private fun InlineCopy(model: OracleUiModel) {
                     maxLines = 2
                 )
             }
-            OraclePhase.LISTENING -> Text(
-                text = if (model.transcript.isBlank()) OracleConfig.COPY_LISTENING else "\"${model.transcript}\"",
-                color = OracleColors.TextSecondary,
-                fontSize = 12.sp,
-                fontStyle = FontStyle.Italic,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+            OraclePhase.LISTENING -> {
+                Text(
+                    text = OracleConfig.COPY_LISTENING,
+                    color = OracleColors.TextSecondary,
+                    fontSize = 12.sp,
+                    fontStyle = FontStyle.Italic,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (model.listenCountdownSec != null) {
+                    Text(
+                        text = "${model.listenCountdownSec}s",
+                        color = OracleColors.AccentWarn,
+                        fontSize = 11.sp,
+                        modifier = Modifier.semantics {
+                            contentDescription = "Recording time remaining ${model.listenCountdownSec} seconds"
+                        }
+                    )
+                }
+            }
             OraclePhase.THINKING -> {
                 if (model.transcript.isNotBlank()) {
                     Text(
@@ -234,7 +249,7 @@ private fun InlineCopy(model: OracleUiModel) {
                     )
                 }
                 Text(
-                    text = OracleConfig.COPY_THINKING,
+                    text = if (model.transcript.isBlank()) OracleConfig.COPY_SENDING else OracleConfig.COPY_THINKING,
                     color = OracleColors.TextPrimary,
                     fontSize = 13.sp,
                     textAlign = TextAlign.Center
@@ -344,11 +359,46 @@ fun BridgeScreen(model: OracleUiModel, controller: OracleController) {
         item { Text("BRIDGE", color = OracleColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
         item {
             Text(
-                text = model.transportLabel,
+                text = if (model.transportLabel.contains("Phone Bridge")) {
+                    OracleConfig.BRIDGE_FIXTURE_COPY
+                } else {
+                    model.transportLabel
+                },
                 color = OracleColors.TextSecondary,
                 fontSize = 12.sp,
-                textAlign = TextAlign.Center
+                textAlign = TextAlign.Center,
+                modifier = Modifier.semantics {
+                    contentDescription = model.transportLabel
+                }
             )
+        }
+        if (model.isSimulatedTransport) {
+            item {
+                Text(
+                    "TRANSPORT",
+                    color = OracleColors.AccentWarn,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            item {
+                OraclePrimaryButton(
+                    label = "Mock",
+                    contentDescription = "Select Mock Gateway Simulated",
+                    onClick = { controller.selectTransport("mock") },
+                    fill = if (!model.transportLabel.contains("Phone Bridge")) OracleColors.AccentThinking else OracleColors.SurfaceChip,
+                    textColor = if (!model.transportLabel.contains("Phone Bridge")) Color.Black else OracleColors.TextPrimary
+                )
+            }
+            item {
+                OraclePrimaryButton(
+                    label = "Fixture",
+                    contentDescription = "Select Phone Bridge Fixture Synthetic",
+                    onClick = { controller.selectTransport("bridge") },
+                    fill = if (model.transportLabel.contains("Phone Bridge")) OracleColors.AccentThinking else OracleColors.SurfaceChip,
+                    textColor = if (model.transportLabel.contains("Phone Bridge")) Color.Black else OracleColors.TextPrimary
+                )
+            }
         }
         item {
             Text(
@@ -367,8 +417,12 @@ fun BridgeScreen(model: OracleUiModel, controller: OracleController) {
         if (!model.paired) {
             item {
                 OraclePrimaryButton(
-                    label = "Pair Mock Bridge",
-                    contentDescription = "Pair Mock Bridge (Simulated)",
+                    label = if (model.transportLabel.contains("Phone Bridge")) "Pair Fixture" else "Pair Mock Bridge",
+                    contentDescription = if (model.transportLabel.contains("Phone Bridge")) {
+                        "Pair Phone Bridge Fixture Synthetic"
+                    } else {
+                        "Pair Mock Bridge (Simulated)"
+                    },
                     onClick = { controller.onPrimaryCta() },
                     fill = OracleColors.AccentReady,
                     textColor = Color(0xFF001018)
@@ -385,7 +439,7 @@ fun BridgeScreen(model: OracleUiModel, controller: OracleController) {
                 )
             }
         }
-        if (model.isSimulatedTransport) {
+        if (model.isSimulatedTransport && !model.transportLabel.contains("Phone Bridge")) {
             item {
                 Text(
                     "SIMULATED QA",
@@ -440,7 +494,7 @@ fun PairConfirmScreen(controller: OracleController) {
     ) {
         item {
             Text(
-                "Pair Mock Bridge (Simulated)",
+                "Pair Bridge (Simulated / Synthetic)",
                 color = OracleColors.TextPrimary,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,

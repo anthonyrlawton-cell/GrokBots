@@ -8,7 +8,9 @@ import org.junit.Test
 import java.io.File
 
 class OracleAuditTest {
-    private val moduleRoot: File = findModuleRoot()
+    private val moduleRoot: File = findModuleRoot().canonicalFile
+    private val wearRoot: File = generateSequence(moduleRoot) { it.parentFile }
+        .first { File(it, "settings.gradle.kts").exists() }
 
     @Test
     fun manifestHasNoBackgroundMicInternetOrWakeWord() {
@@ -20,8 +22,7 @@ class OracleAuditTest {
         assertFalse(manifest.contains("BOOT_COMPLETED"))
         assertFalse(manifest.contains("<service"))
         assertFalse(manifest.contains("BIND_ACCESSIBILITY"))
-        val sources = kotlinSources()
-        sources.forEach { file ->
+        kotlinSources().forEach { file ->
             val text = file.readText()
             assertFalse("${file.name} mentions wake word", text.contains("WakeWord", ignoreCase = true))
             assertFalse("${file.name} mentions always listening", text.contains("always-listening", ignoreCase = true))
@@ -50,6 +51,10 @@ class OracleAuditTest {
         assertEquals(0, OracleConfig.FPS_STATIC)
         assertEquals(400L, OracleConfig.MOCK_01_LATENCY_MS)
         assertEquals(1_500L, OracleConfig.MOCK_02_LATENCY_MS)
+        assertEquals(12_000L, OracleConfig.MAX_UTTERANCE_MS)
+        assertEquals(90_000L, OracleConfig.STAGE_TIMEOUTS_LIVE.transcribeMs)
+        assertEquals(150_000L, OracleConfig.STAGE_TIMEOUTS_LIVE.chatMs)
+        assertEquals(120_000L, OracleConfig.STAGE_TIMEOUTS_LIVE.speakMs)
     }
 
     @Test
@@ -62,7 +67,7 @@ class OracleAuditTest {
     @Test
     fun noSecretsInTree() {
         val banned = listOf("api_key", "apikey", "Bearer ", "password=", "BEGIN PRIVATE KEY", "sk-")
-        (kotlinSources() + File(moduleRoot, "src/main/AndroidManifest.xml")).forEach { file ->
+        (allSources() + File(moduleRoot, "src/main/AndroidManifest.xml")).forEach { file ->
             val text = file.readText()
             banned.forEach { token ->
                 assertFalse("${file.name} contains $token", text.contains(token, ignoreCase = true))
@@ -70,8 +75,62 @@ class OracleAuditTest {
         }
     }
 
+    @Test
+    fun noDataClientOrPersistentDataItems() {
+        allSources().forEach { file ->
+            val text = file.readText()
+            assertFalse("${file.name} uses DataClient", text.contains("DataClient"))
+            assertFalse("${file.name} uses DataItem", text.contains("DataItem"))
+            assertFalse("${file.name} uses PutDataRequest", text.contains("PutDataRequest"))
+        }
+    }
+
+    @Test
+    fun transportHonestyAndZeroPcSecrets() {
+        val blob = allSources().joinToString("\n") { it.readText() } +
+            File(moduleRoot, "src/main/java/com/oracle/wear/ui/screens/OracleApp.kt").readText()
+        assertFalse(blob.contains("local only", ignoreCase = true))
+        assertFalse(blob.contains("local-only", ignoreCase = true))
+        assertFalse(blob.contains("private Bluetooth", ignoreCase = true))
+        assertFalse(blob.contains("Bluetooth-only", ignoreCase = true))
+        assertTrue(blob.contains("Phone Bridge Fixture (Synthetic)"))
+        assertFalse(blob.contains("com.projectoracle.mobile") && blob.contains("applicationId = \"com.projectoracle.mobile\""))
+        val fixtureGradle = File(wearRoot, "phone-fixture/build.gradle.kts").readText()
+        assertTrue(fixtureGradle.contains("applicationId = \"com.oracle.wear\""))
+        assertFalse(fixtureGradle.contains("com.projectoracle.mobile"))
+        assertFalse(fixtureGradle.contains("signingConfigs"))
+        val phoneBridgeGradle = File(wearRoot, "phone-bridge/build.gradle.kts").readText()
+        assertFalse(phoneBridgeGradle.contains("applicationId"))
+        assertFalse(phoneBridgeGradle.contains("signingConfigs"))
+        val appGradle = File(moduleRoot, "build.gradle.kts").readText()
+        assertFalse(appGradle.contains("implementation(project(\":phone-bridge\"))"))
+        val settings = File(wearRoot, "settings.gradle.kts").readText()
+        assertTrue(settings.contains(":phone-bridge"))
+        assertTrue(settings.contains(":disposable-gateway"))
+    }
+
+    @Test
+    fun sessionHandleIsNotPersisted() {
+        val store = File(moduleRoot, "src/main/java/com/oracle/wear/pairing/AndroidPairingStore.kt").readText()
+        assertFalse(store.contains("sessionHandle"))
+        val prefsKeys = File(moduleRoot, "src/main/java/com/oracle/wear/config/OracleConfig.kt").readText()
+        assertFalse(prefsKeys.contains("PREF_SESSION"))
+    }
+
     private fun kotlinSources(): List<File> =
         File(moduleRoot, "src/main/java").walkTopDown().filter { it.extension == "kt" }.toList()
+
+    private fun allSources(): List<File> {
+        val roots = listOf(
+            File(moduleRoot, "src/main/java"),
+            File(wearRoot, "bridge-core/src/main/java"),
+            File(wearRoot, "phone-fixture/src/main/java"),
+            File(wearRoot, "phone-bridge/src/main/java")
+        )
+        return roots.filter { it.exists() }.flatMap { root ->
+            root.walkTopDown().filter { it.extension == "kt" }.toList()
+        }
+    }
 
     private fun findModuleRoot(): File {
         val candidates = listOf(

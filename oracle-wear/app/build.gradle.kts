@@ -13,7 +13,7 @@ android {
         minSdk = 30
         targetSdk = 35
         versionCode = 1
-        versionName = "1.0.0-m1"
+        versionName = "1.0.0-m2b"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -28,7 +28,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // Intentionally unsigned: no release signing for Milestone 1 (AC-26).
+            // Intentionally unsigned: no release signing for Milestone 2B.
         }
     }
 
@@ -67,6 +67,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":bridge-core"))
     val wearCompose = "1.6.2"
     val composeBom = platform("androidx.compose:compose-bom:2025.04.01")
 
@@ -86,6 +87,8 @@ dependencies {
     implementation("androidx.wear:wear:1.3.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("androidx.core:core-ktx:1.15.0")
+    implementation("com.google.android.gms:play-services-wearable:18.2.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
@@ -98,4 +101,6 @@ dependencies {
     testImplementation("androidx.test.ext:junit:1.2.1")
     testImplementation("androidx.compose.ui:ui-test-junit4")
     testImplementation("androidx.wear.compose:compose-material3:$wearCompose")
+    testImplementation(project(":phone-bridge"))
+    testImplementation(project(":disposable-gateway"))
 }
