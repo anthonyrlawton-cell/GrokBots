@@ -137,7 +137,7 @@ Select the microphone by its dropdown label. Labels include a short endpoint-ID 
 
 Record the laptop model, Windows version, microphone name, endpoint ID, and speaker device before starting. Use sensitivity **Balanced** unless a later note says otherwise.
 
-Keep a wall clock. The session should cover about 60 minutes of live audio after the positive trials.
+Keep a wall clock. After the positive trials, the negative segments below add up to **60 minutes**.
 
 ### Positives — 64 trials
 
@@ -156,9 +156,18 @@ Speak each phrase yourself. Do not use TTS for this kit.
 
 A hit is a wake event whose phrase matches the spoken target. Record detection latency from the UI / exported JSONL when available.
 
-### 12 confusable phrases — 4 trials each
+### Negative segments — 60 minutes total
 
-None of these may wake the engine:
+| Segment | Minutes |
+|---|---|
+| 12 confusable phrases, 4 trials each | 8 |
+| Ordinary conversation | 12 |
+| Background noise or TV | 40 |
+| **Total negative audio** | **60** |
+
+### 12 confusable phrases — 4 trials each, 8 minutes
+
+None of these may wake the engine. Spread the 48 trials across 8 minutes.
 
 1. Aether  
 2. ACE  
@@ -173,13 +182,13 @@ None of these may wake the engine:
 11. online  
 12. seven  
 
-### Ordinary conversation
+### Ordinary conversation — 12 minutes
 
-Talk normally for at least 8 minutes about unrelated topics. Do not say the wake phrases. Count any wake as a false activation.
+Talk normally for 12 minutes about unrelated topics. Do not say the wake phrases. Count any wake as a false activation.
 
-### Background noise or TV
+### Background noise or TV — 40 minutes
 
-Leave the mic listening to room noise, HVAC, keyboard, or TV speech for at least 20 minutes. Count any wake as a false activation.
+Leave the mic listening to room noise, HVAC, keyboard, or TV speech for 40 minutes. Count any wake as a false activation.
 
 ### Playback suppression ON vs OFF
 

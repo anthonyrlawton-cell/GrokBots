@@ -46,43 +46,15 @@ def list_input_device_choices() -> list[dict]:
 
         choices.extend(decorate_device_choices(list_capture_devices()))
     except Exception:
-        try:
-            names = _windows_capture_devices()
-            for i, name in enumerate(names):
-                choices.append({"id": f"winmm-{i}", "name": name, "label": f"{name} [winmm-{i}]"})
-        except Exception:
-            pass
+        # WinMM names cannot be opened with IMMDeviceEnumerator::GetDevice.
+        # Leave only Default rather than offering an ID that would fail closed
+        # or, worse, be mistaken for a selectable capture endpoint.
+        pass
     return choices
 
 
 def list_input_devices() -> list[str]:
     return [item["label"] for item in list_input_device_choices()]
-
-
-def _windows_capture_devices() -> list[str]:
-    import ctypes
-    from ctypes import wintypes
-
-    winmm = ctypes.windll.winmm
-
-    class WAVEINCAPS(ctypes.Structure):
-        _fields_ = [
-            ("wMid", wintypes.WORD),
-            ("wPid", wintypes.WORD),
-            ("vDriverVersion", wintypes.UINT),
-            ("szPname", wintypes.WCHAR * 32),
-            ("dwFormats", wintypes.DWORD),
-            ("wChannels", wintypes.WORD),
-            ("wReserved1", wintypes.WORD),
-        ]
-
-    names = []
-    count = int(winmm.waveInGetNumDevs())
-    for i in range(count):
-        caps = WAVEINCAPS()
-        if winmm.waveInGetDevCapsW(i, ctypes.byref(caps), ctypes.sizeof(caps)) == 0:
-            names.append(str(caps.szPname))
-    return names
 
 
 def ensure_self_playback_clip() -> Path:

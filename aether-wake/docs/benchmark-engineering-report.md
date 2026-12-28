@@ -196,6 +196,7 @@ aether-wake/windows-app/app_state.py
 aether-wake/windows-app/self_playback.py
 aether-wake/windows-app/wasapi_capture.py
 aether-wake/windows-app/wasapi_ctypes.py
+aether-wake/windows-app/wasapi_decode.py
 aether-wake/windows-app/wasapi_errors.py
 aether-wake/windows-app/wasapi_mock.py
 aether-wake/windows-app/wasapi_policy.py

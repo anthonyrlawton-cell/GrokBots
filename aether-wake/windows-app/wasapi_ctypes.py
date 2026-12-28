@@ -36,10 +36,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "core"))
-from aether_wake_core.resample import resample_linear, to_mono_pcm16  # noqa: E402
-
-from wasapi_errors import WasapiDeviceError  # noqa: E402
-from wasapi_policy import OpenedStream, open_endpoint  # noqa: E402
+from wasapi_decode import decode_capture_pointer, parse_mix_format_bytes  # noqa: E402
+from wasapi_policy import OpenedStream  # noqa: E402
 
 AUDCLNT_SHAREMODE_SHARED = 0
 AUDCLNT_STREAMFLAGS_LOOPBACK = 0x00020000
@@ -199,6 +197,7 @@ class CtypesWasapiBackend:
         self._enumerator = c_void_p()
         self._mix_ptr = None
         self._device = c_void_p()
+        self._mix: dict = {}
 
     def create_enumerator(self) -> Any:
         if self._enumerator:
@@ -244,14 +243,12 @@ class CtypesWasapiBackend:
             raise CtypesHrError(hr, "GetMixFormat")
         self._mix_ptr = mix
         fmt = mix.contents
-        bits = int(fmt.wBitsPerSample)
-        return {
-            "sample_rate": int(fmt.nSamplesPerSec),
-            "channels": int(fmt.nChannels),
-            "bits": bits,
-            "is_float": fmt.wFormatTag in (WAVE_FORMAT_IEEE_FLOAT, WAVE_FORMAT_EXTENSIBLE) and bits == 32,
-            "format_ptr": mix,
-        }
+        nbytes = 18 + int(fmt.cbSize)
+        raw = bytes(cast(mix, POINTER(BYTE * nbytes)).contents)
+        parsed = parse_mix_format_bytes(raw)
+        parsed["format_ptr"] = mix
+        self._mix = parsed
+        return parsed
 
     def initialize(self, client: Any, mix: dict, loopback: bool) -> None:
         flags = AUDCLNT_STREAMFLAGS_LOOPBACK if loopback else 0
@@ -299,9 +296,8 @@ class CtypesWasapiBackend:
         if hr:
             raise CtypesHrError(hr, "GetBuffer")
         n = int(frames.value)
-        # Decode is finished by WasapiStream wrapper; return raw placeholder via stored format.
-        self._last_raw = (data, n, int(flags.value))
-        return np.zeros(0, dtype=np.int16), n
+        pcm = decode_capture_pointer(data, n, int(flags.value), self._mix)
+        return pcm, n
 
     def release_buffer(self, capture: Any, frames: int) -> None:
         release = _vtbl(capture, 4, HRESULT, c_uint32)
@@ -317,116 +313,16 @@ class CtypesWasapiBackend:
             pass
 
     def close_stream(self, stream: OpenedStream) -> None:
-        for punk in (stream.capture, stream.client, self._device, self._enumerator):
+        self.release_partial(self._device, stream.client, stream.capture)
+
+    def release_partial(self, device: Any, client: Any, capture: Any) -> None:
+        for punk in (capture, client, device if device is not None else self._device, self._enumerator):
             _release(punk)
         self._enumerator = c_void_p()
         self._device = c_void_p()
-
-
-class WasapiStream:
-    """Compatibility wrapper around the shared open policy."""
-
-    def __init__(
-        self,
-        loopback: bool = False,
-        device_id: Optional[str] = None,
-        device_label: str = "Default",
-        backend: Optional[CtypesWasapiBackend] = None,
-    ) -> None:
-        if backend is None and os.name != "nt":
-            raise RuntimeError("WASAPI ctypes backend requires Windows")
-        self.loopback = loopback
-        self.device_id = device_id
-        self.device_label = device_label
-        self.backend = backend or CtypesWasapiBackend()
-        self._stream = open_endpoint(
-            self.backend,
-            selection_id=device_id,
-            selection_label=device_label,
-            loopback=loopback,
-        )
-        self.sample_rate = self._stream.sample_rate
-        self.channels = self._stream.channels
-        self.bits = self._stream.bits
-        self.is_float = self._stream.is_float
-        self._opened = True
-
-    def read_available(self) -> np.ndarray:
-        if not self._opened:
-            raise WasapiDeviceError(self.device_label, "GetNextPacketSize", 0x88890004, self.device_id, True)
-        if isinstance(self.backend, CtypesWasapiBackend):
-            return self._read_ctypes()
-        return self._stream.read_available()
-
-    def _read_ctypes(self) -> np.ndarray:
-        chunks: list[np.ndarray] = []
-        while True:
-            packet = self.backend.get_next_packet_size(self._stream.capture)
-            if packet <= 0:
-                break
-            _pcm, frames = self.backend.get_buffer(self._stream.capture)
-            data, n, _flags = self.backend._last_raw
-            if n > 0 and data:
-                nbytes = n * self.channels * (self.bits // 8)
-                raw = np.frombuffer(bytes(cast(data, POINTER(BYTE * nbytes)).contents), dtype=np.uint8)
-                chunks.append(self._decode(raw, n))
-            self.backend.release_buffer(self._stream.capture, frames)
-        if not chunks:
-            return np.zeros(0, dtype=np.int16)
-        mono = np.concatenate(chunks)
-        if self.sample_rate != 16000:
-            mono = resample_linear(mono, self.sample_rate, 16000)
-        return mono
-
-    def _decode(self, raw: np.ndarray, frames: int) -> np.ndarray:
-        if self.is_float:
-            f = np.frombuffer(raw.tobytes(), dtype="<f4")
-            f = f.reshape(-1, self.channels)
-            mono = np.mean(f, axis=1)
-            pcm = np.clip(np.rint(mono * 32767.0), -32768, 32767).astype(np.int16)
-            return pcm
-        if self.bits == 16:
-            s = np.frombuffer(raw.tobytes(), dtype="<i2")
-            return to_mono_pcm16(s, self.channels)
-        if self.bits == 32:
-            s = np.frombuffer(raw.tobytes(), dtype="<i4").astype(np.float64) / 65536.0
-            s = s.reshape(-1, self.channels).mean(axis=1)
-            return np.clip(np.rint(s), -32768, 32767).astype(np.int16)
-        return np.zeros(frames, dtype=np.int16)
-
-    def read_16k(self, n: int) -> np.ndarray:
-        import time
-
-        buf = np.zeros(0, dtype=np.int16)
-        deadline = time.time() + 0.5
-        while buf.size < n and time.time() < deadline:
-            more = self.read_available()
-            if more.size:
-                buf = np.concatenate((buf, more))
-            else:
-                time.sleep(0.005)
-        if buf.size < n:
-            pad = np.zeros(n, dtype=np.int16)
-            pad[: buf.size] = buf
-            return pad
-        return buf[:n]
-
-    def close(self) -> None:
-        if not self._opened:
-            return
-        self._stream.close()
-        self._opened = False
-
-
-def open_default_capture() -> WasapiStream:
-    return WasapiStream(loopback=False, device_id=None, device_label="Default")
-
-
-def open_capture(device_id: Optional[str] = None, device_label: str = "Default") -> WasapiStream:
-    if not device_id or str(device_id).strip() in ("", "Default", "default"):
-        return WasapiStream(loopback=False, device_id=None, device_label="Default")
-    return WasapiStream(loopback=False, device_id=device_id, device_label=device_label or device_id)
-
-
-def open_default_loopback() -> WasapiStream:
-    return WasapiStream(loopback=True, device_id=None, device_label="Default loopback")
+        if self._mix_ptr is not None and ole32 is not None:
+            try:
+                ole32.CoTaskMemFree(self._mix_ptr)
+            except Exception:
+                pass
+            self._mix_ptr = None

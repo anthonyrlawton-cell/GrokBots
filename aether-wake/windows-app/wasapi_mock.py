@@ -1,10 +1,12 @@
 """Mock COM/WASAPI backend for Linux CI tests. Never opens real audio devices."""
 from __future__ import annotations
 
+import ctypes
 from typing import Any, Optional
 
 import numpy as np
 
+from wasapi_decode import decode_capture_pointer, parse_mix_format_bytes
 from wasapi_errors import AUDCLNT_E_DEVICE_INVALIDATED, WasapiDeviceError
 
 
@@ -34,7 +36,9 @@ class MockWasapiBackend:
         }
         self.freed_ids: list[str] = []
         self._started = False
-        self._reads = 0
+        self._packets: dict[int, int] = {}
+        self.released: list[str] = []
+        self.mix = {"sample_rate": 16000, "channels": 1, "bits": 16, "is_float": False}
 
     def create_enumerator(self) -> Any:
         return "enumerator"
@@ -73,7 +77,7 @@ class MockWasapiBackend:
     def get_mix_format(self, client: Any) -> dict:
         if self.fail_step == "GetMixFormat":
             raise MockHrError(self.fail_hr, "GetMixFormat")
-        return {"sample_rate": 16000, "channels": 1, "bits": 16, "is_float": False}
+        return dict(self.mix)
 
     def initialize(self, client: Any, mix: dict, loopback: bool) -> None:
         if self.fail_step == "Initialize":
@@ -92,8 +96,10 @@ class MockWasapiBackend:
     def get_next_packet_size(self, capture: Any) -> int:
         if self.fail_read_step == "GetNextPacketSize":
             raise MockHrError(self.fail_read_hr, "GetNextPacketSize")
-        self._reads += 1
-        return 320 if self._reads == 1 else 0
+        key = id(capture)
+        seen = self._packets.get(key, 0)
+        self._packets[key] = seen + 1
+        return 320 if seen == 0 else 0
 
     def get_buffer(self, capture: Any) -> tuple[np.ndarray, int]:
         if self.fail_read_step == "GetBuffer":
@@ -107,4 +113,75 @@ class MockWasapiBackend:
         self._started = False
 
     def close_stream(self, stream: Any) -> None:
-        return None
+        self.release_partial(getattr(stream, "device", None), getattr(stream, "client", None), getattr(stream, "capture", None))
+
+    def release_partial(self, device: Any, client: Any, capture: Any) -> None:
+        if capture is not None:
+            self.released.append("capture")
+        if client is not None:
+            self.released.append("client")
+        if device is not None:
+            self.released.append("device")
+        self.released.append("enumerator")
+
+
+def build_extensible_float32_stereo_48k() -> bytes:
+    """WAVEFORMATEXTENSIBLE bytes for 48 kHz float32 stereo."""
+    channels = 2
+    rate = 48000
+    bits = 32
+    block_align = channels * (bits // 8)
+    avg = rate * block_align
+    header = (
+        (0xFFFE).to_bytes(2, "little")
+        + channels.to_bytes(2, "little")
+        + rate.to_bytes(4, "little")
+        + avg.to_bytes(4, "little")
+        + block_align.to_bytes(2, "little")
+        + bits.to_bytes(2, "little")
+        + (22).to_bytes(2, "little")
+        + bits.to_bytes(2, "little")
+        + (0x3).to_bytes(4, "little")
+        + bytes.fromhex("0300000000001000800000aa00389b71")
+    )
+    return header
+
+
+class FakeCtypesWasapiBackend(MockWasapiBackend):
+    """Mirrors the real ctypes GetBuffer contract: raw pointer + mix-format bytes."""
+
+    def __init__(self, amplitude: float = 0.25) -> None:
+        super().__init__()
+        self.amplitude = float(amplitude)
+        self.mix_bytes = build_extensible_float32_stereo_48k()
+        self.mix = parse_mix_format_bytes(self.mix_bytes)
+        self.packet_frames = 960
+        self._buffers: dict[int, Any] = {}
+        self.decoded_packets = 0
+
+    def get_mix_format(self, client: Any) -> dict:
+        if self.fail_step == "GetMixFormat":
+            raise MockHrError(self.fail_hr, "GetMixFormat")
+        return dict(self.mix)
+
+    def get_next_packet_size(self, capture: Any) -> int:
+        if self.fail_read_step == "GetNextPacketSize":
+            raise MockHrError(self.fail_read_hr, "GetNextPacketSize")
+        key = id(capture)
+        seen = self._packets.get(key, 0)
+        self._packets[key] = seen + 1
+        return self.packet_frames if seen == 0 else 0
+
+    def get_buffer(self, capture: Any) -> tuple[np.ndarray, int]:
+        if self.fail_read_step == "GetBuffer":
+            raise MockHrError(self.fail_read_hr, "GetBuffer")
+        frames = self.packet_frames
+        channels = int(self.mix["channels"])
+        samples = np.full(frames * channels, self.amplitude, dtype="<f4")
+        raw = samples.tobytes()
+        buf = (ctypes.c_ubyte * len(raw)).from_buffer_copy(raw)
+        self._buffers[id(capture)] = buf
+        ptr = ctypes.cast(buf, ctypes.POINTER(ctypes.c_ubyte))
+        pcm = decode_capture_pointer(ptr, frames, 0, self.mix)
+        self.decoded_packets += 1
+        return pcm, frames

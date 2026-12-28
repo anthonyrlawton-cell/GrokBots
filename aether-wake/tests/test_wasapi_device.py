@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+import numpy as np
 import pytest
 
 from self_playback import list_input_device_choices
 from wasapi_capture import WasapiSession
 from wasapi_errors import AUDCLNT_E_DEVICE_INVALIDATED, WasapiDeviceError
-from wasapi_mock import MockWasapiBackend
-from wasapi_policy import decorate_device_choices, open_endpoint
+from wasapi_decode import AUDCLNT_BUFFERFLAGS_SILENT, decode_wasapi_frames, parse_mix_format_bytes
+from wasapi_mock import FakeCtypesWasapiBackend, MockWasapiBackend, build_extensible_float32_stereo_48k
+from wasapi_policy import decorate_device_choices, open_endpoint, resolve_capture_selection
 
 
 SELECTED_ID = "{mic-usb-aaaa1111}"
@@ -115,3 +117,83 @@ def test_duplicate_friendly_names_are_distinguishable():
 def test_linux_dropdown_includes_default_choice():
     labels = [item["label"] for item in list_input_device_choices()]
     assert labels[0] == "Default"
+
+
+def test_ctypes_contract_delivers_nonzero_pcm_for_mic_and_loopback():
+    backend = FakeCtypesWasapiBackend(amplitude=0.25)
+    session = WasapiSession(device_name="Default", device_id="Default", backend=backend)
+    session.open()
+    mic, ref = session.read_frames(320)
+    assert mic.size == 320
+    assert ref is not None and ref.size == 320
+    assert np.max(np.abs(mic)) > 0
+    assert np.max(np.abs(ref)) > 0
+    assert backend.decoded_packets >= 2
+    session.close()
+
+
+def test_float32_stereo_48k_converts_to_int16_mono_16k():
+    mix = parse_mix_format_bytes(build_extensible_float32_stereo_48k())
+    assert mix["sample_rate"] == 48000
+    assert mix["channels"] == 2
+    assert mix["is_float"] is True
+    backend = FakeCtypesWasapiBackend(amplitude=0.5)
+    session = WasapiSession(device_name="Default", device_id="Default", backend=backend)
+    session.open()
+    mic, ref = session.read_frames(320)
+    expected = int(round(0.5 * 32767.0))
+    assert mic.dtype == np.int16
+    assert mic.size == 320
+    assert ref is not None and ref.size == 320
+    assert abs(int(np.median(mic)) - expected) <= 2
+    assert abs(int(np.median(ref)) - expected) <= 2
+    session.close()
+
+
+def test_silent_buffer_flag_decodes_to_zeros():
+    mix = parse_mix_format_bytes(build_extensible_float32_stereo_48k())
+    pcm = decode_wasapi_frames(b"\xff" * 64, 8, AUDCLNT_BUFFERFLAGS_SILENT, mix)
+    assert pcm.size == 8
+    assert np.all(pcm == 0)
+
+
+@pytest.mark.parametrize("missing_id", [None, ""])
+def test_label_only_selection_raises_resolve_and_never_opens_default(monkeypatch, missing_id):
+    monkeypatch.setattr("wasapi_capture.os.name", "nt")
+    backend = MockWasapiBackend()
+    session = WasapiSession(device_name="Ghost Microphone", device_id=missing_id, backend=backend)
+    with pytest.raises(WasapiDeviceError) as caught:
+        session.open()
+    err = caught.value
+    assert err.step == "resolve"
+    assert "Ghost Microphone" in err.detail()
+    assert backend.default_opened is False
+    assert backend.default_open_count == 0
+    assert backend.get_device_calls == []
+    assert session.mic_open is False
+
+
+def test_default_label_and_empty_id_still_open_default(monkeypatch):
+    monkeypatch.setattr("wasapi_capture.os.name", "nt")
+    backend = MockWasapiBackend()
+    selected_id, label = resolve_capture_selection("Default", "", backend.list_capture_devices())
+    assert selected_id is None
+    assert label == "Default"
+    session = WasapiSession(device_name="Default", device_id="", backend=backend)
+    session.open()
+    assert backend.default_opened is True
+    session.close()
+
+
+def test_failed_open_releases_acquired_com_objects():
+    backend = MockWasapiBackend()
+    backend.fail_step = "Start"
+    backend.fail_hr = 0x88890008
+    session = WasapiSession(device_name=SELECTED_LABEL, device_id=SELECTED_ID, backend=backend)
+    with pytest.raises(WasapiDeviceError):
+        session.open()
+    assert "capture" in backend.released
+    assert "client" in backend.released
+    assert "device" in backend.released
+    assert "enumerator" in backend.released
+    assert backend.default_opened is False

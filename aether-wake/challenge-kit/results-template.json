@@ -27,8 +27,15 @@
     "online": {"n": 0, "false_activations": 0},
     "seven": {"n": 0, "false_activations": 0}
   },
+  "confusable_seconds": 0,
   "conversation_seconds": 0,
   "background_noise_or_tv_seconds": 0,
+  "required_negative_minutes": {
+    "confusables": 8,
+    "conversation": 12,
+    "background_noise_or_tv": 40,
+    "total": 60
+  },
   "false_activations": 0,
   "negative_hours": 0,
   "fa_per_hr": null,

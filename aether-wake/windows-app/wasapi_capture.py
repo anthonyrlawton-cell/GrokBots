@@ -12,7 +12,7 @@ from typing import Optional
 import numpy as np
 
 from wasapi_errors import WasapiDeviceError
-from wasapi_policy import decorate_device_choices, is_default_selection, open_endpoint
+from wasapi_policy import decorate_device_choices, open_endpoint, resolve_capture_selection
 
 
 class WasapiUnavailable(RuntimeError):
@@ -36,46 +36,45 @@ class WasapiSession:
         self.backend = backend
         self._mic = None
         self._loop = None
+        self._loop_backend = None
+
+    def _enumerated_devices(self) -> list[dict]:
+        if self.backend is not None and hasattr(self.backend, "list_capture_devices"):
+            return list(self.backend.list_capture_devices())
+        if os.name == "nt":
+            from wasapi_ctypes import list_capture_devices
+
+            return list_capture_devices()
+        return []
 
     def open(self) -> None:
         if self.backend is None:
             if os.name != "nt":
                 raise WasapiUnavailable("WASAPI is available only on Windows")
-            from wasapi_ctypes import CtypesWasapiBackend, list_capture_devices
+            from wasapi_ctypes import CtypesWasapiBackend
 
             self.backend = CtypesWasapiBackend()
-            selected_id = self.device_id
-            selected_label = self.device_name or "Default"
-            if not is_default_selection(selected_id) and not is_default_selection(selected_label):
-                if not selected_id:
-                    selected_id = self._resolve_id(selected_label, list_capture_devices())
-            elif is_default_selection(selected_label) and is_default_selection(selected_id):
-                selected_id = None
-            self.device_id = selected_id
-        else:
-            selected_id = self.device_id
-            selected_label = self.device_name or "Default"
-            if is_default_selection(selected_id) and is_default_selection(selected_label):
-                selected_id = None
-            elif not selected_id and not is_default_selection(selected_label):
-                # Tests pass an explicit ID. A leftover friendly name without an ID
-                # is treated as a selected device that cannot be opened.
-                selected_id = selected_label
 
-        self._mic_backend = self.backend
+        selected_id, selected_label = resolve_capture_selection(
+            self.device_name,
+            self.device_id,
+            self._enumerated_devices(),
+        )
+        self.device_id = selected_id
+        self.device_name = selected_label
+
         self._mic = open_endpoint(
             self.backend,
             selection_id=selected_id,
-            selection_label=selected_label if selected_id else "Default",
+            selection_label=selected_label,
             loopback=False,
         )
-        # Loopback uses a fresh backend instance on Windows so enumerator state
-        # is independent. Mock backends can be reused.
         loop_backend = self.backend
         if os.name == "nt" and self.backend.__class__.__name__ == "CtypesWasapiBackend":
             from wasapi_ctypes import CtypesWasapiBackend
 
             loop_backend = CtypesWasapiBackend()
+        self._loop_backend = loop_backend
         self._loop = open_endpoint(
             loop_backend,
             selection_id=None,
@@ -85,15 +84,6 @@ class WasapiSession:
         self.mic_open = True
         self.loopback_open = True
         self.sample_rate = int(self._mic.sample_rate)
-
-    def _resolve_id(self, label: str, devices: list[dict]) -> str:
-        matches = [item for item in devices if item.get("label") == label or item.get("id") == label]
-        if len(matches) == 1:
-            return str(matches[0]["id"])
-        if len(matches) > 1:
-            raise WasapiDeviceError(label, "GetDevice", 0x80070057, device_id=None, selected=True)
-        # Do not fall back to default when the selected label is missing.
-        raise WasapiDeviceError(label, "GetDevice", 0x80070490, device_id=None, selected=True)
 
     def read_frames(self, frame_samples_16k: int = 320) -> tuple[np.ndarray, Optional[np.ndarray]]:
         if not self.mic_open:
@@ -109,6 +99,7 @@ class WasapiSession:
             self._loop.close()
         self._mic = None
         self._loop = None
+        self._loop_backend = None
         self.mic_open = False
         self.loopback_open = False
 

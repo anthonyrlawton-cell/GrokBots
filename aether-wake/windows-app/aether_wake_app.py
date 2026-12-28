@@ -437,7 +437,7 @@ class AetherWakeApp:
         if self.state.listening:
             self.device_note.configure(text="Device change applies on the next Start Listening.")
         else:
-            self.device_note.configure(text="Device change applies on the next Start Listening.")
+            self.device_note.configure(text="Selected device will be used when you Start Listening.")
 
     def _test_self_playback(self) -> None:
         if not self.state.listening or self.engine is None:

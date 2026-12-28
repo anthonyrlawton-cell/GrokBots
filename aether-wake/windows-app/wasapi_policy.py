@@ -12,6 +12,7 @@ import numpy as np
 from wasapi_errors import WasapiDeviceError
 
 DEFAULT_LABEL = "Default"
+RESOLVE_HRESULT = 0x80070490
 
 
 def is_default_selection(value: Optional[str]) -> bool:
@@ -26,6 +27,52 @@ def short_endpoint_suffix(device_id: str) -> str:
     if len(cleaned) >= 8:
         return cleaned[-8:]
     return cleaned or "unknown"
+
+
+def resolve_capture_selection(
+    label: Optional[str],
+    device_id: Optional[str],
+    devices: Optional[list[dict]] = None,
+) -> tuple[Optional[str], str]:
+    """Resolve a capture selection.
+
+    Default opens only when both the label and the ID are Default or empty.
+    A non-default label with a missing ID is resolved against enumerated
+    endpoints. If that lookup fails, raise at the resolve step.
+    """
+    selected_label = (label or "").strip() or DEFAULT_LABEL
+    selected_id = None if device_id is None else str(device_id).strip()
+    label_default = is_default_selection(selected_label)
+    id_default = is_default_selection(selected_id)
+
+    if label_default and id_default:
+        return None, DEFAULT_LABEL
+
+    if not id_default:
+        return selected_id, selected_label if not label_default else selected_id
+
+    catalog = list(devices or [])
+    if catalog and "label" not in catalog[0]:
+        catalog = decorate_device_choices(catalog)
+    matches = [
+        item
+        for item in catalog
+        if selected_label in {item.get("label"), item.get("id"), item.get("name")}
+    ]
+    unique_ids = []
+    for item in matches:
+        endpoint_id = str(item.get("id") or "").strip()
+        if endpoint_id and endpoint_id not in unique_ids:
+            unique_ids.append(endpoint_id)
+    if len(unique_ids) == 1:
+        return unique_ids[0], selected_label
+    raise WasapiDeviceError(
+        selected_label,
+        "resolve",
+        RESOLVE_HRESULT,
+        device_id=None,
+        selected=True,
+    )
 
 
 def decorate_device_choices(devices: list[dict]) -> list[dict]:
@@ -56,6 +103,7 @@ class WasapiBackend(Protocol):
     def release_buffer(self, capture: Any, frames: int) -> None: ...
     def stop(self, client: Any) -> None: ...
     def close_stream(self, stream: "OpenedStream") -> None: ...
+    def release_partial(self, device: Any, client: Any, capture: Any) -> None: ...
 
 
 class OpenedStream:
@@ -192,6 +240,10 @@ def open_endpoint(
         try:
             device = backend.get_default_endpoint(capture=not loopback)
         except Exception as exc:  # noqa: BLE001
+            try:
+                backend.release_partial(None, None, None)
+            except Exception:
+                pass
             _raise_step(DEFAULT_LABEL if not loopback else "Default loopback", "GetDefaultAudioEndpoint", exc, None, False)
         label = DEFAULT_LABEL if not loopback else "Default loopback"
         selected = False
@@ -200,6 +252,10 @@ def open_endpoint(
         try:
             device = backend.get_device(device_id or "")
         except Exception as exc:  # noqa: BLE001
+            try:
+                backend.release_partial(None, None, None)
+            except Exception:
+                pass
             _raise_step(label, "GetDevice", exc, device_id, True)
         # Selected path must never call GetDefaultAudioEndpoint.
 
@@ -217,6 +273,10 @@ def open_endpoint(
         try:
             result = action()
         except Exception as exc:  # noqa: BLE001
+            try:
+                backend.release_partial(device, client, capture)
+            except Exception:
+                pass
             _raise_step(label, step, exc, device_id, selected)
         if step == "Activate":
             client = result

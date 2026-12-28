@@ -43,8 +43,12 @@
 
 ## Negatives, latency, resources
 
-- Conversation duration (s):
-- Background noise / TV duration (s):
+Required negative segments: confusables 8 min + conversation 12 min + background/TV 40 min = **60 min**.
+
+- Confusable segment duration (min):
+- Conversation duration (min):
+- Background noise / TV duration (min):
+- Total negative minutes (must be 60):
 - Total negative hours:
 - False activations:
 - FA/hr:
