@@ -88,6 +88,7 @@ class OracleUiTest {
             )
         }
         compose.onNodeWithText("LISTENING").assertIsDisplayed()
+        compose.onNodeWithText("Listening...").assertIsDisplayed()
         compose.onNodeWithText("Stop").assertIsDisplayed()
         compose.onNodeWithContentDescription("Cancel listening without sending")
             .assertWidthIsAtLeast(48.dp)
@@ -238,6 +239,28 @@ class OracleUiTest {
             .assertHeightIsAtLeast(48.dp)
         compose.onNodeWithContentDescription("Cancel pairing")
             .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun listeningCountdownHasTalkBackLabel() {
+        val controller = controller()
+        compose.setContent {
+            OracleApp(
+                model = OracleUiModel(
+                    phase = OraclePhase.LISTENING,
+                    paired = true,
+                    listenWarn = true,
+                    listenCountdownSec = 3,
+                    listenProgress = 0.8f,
+                    liveAnnouncement = "Listening"
+                ),
+                controller = controller,
+                onTalkRequested = {}
+            )
+        }
+        compose.onNodeWithText("3s").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Recording time remaining 3 seconds").assertIsDisplayed()
+        assertInlineCopyRoom()
     }
 
     @Test

@@ -8,6 +8,9 @@ import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
+import com.oracle.wear.bridge.BridgeLimits
+import com.oracle.wear.bridge.WavCodec
+import com.oracle.wear.bridge.WavParseResult
 import com.oracle.wear.config.OracleConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +30,8 @@ class AndroidMicCapture(
 ) : MicCapture {
     private val _rms = MutableStateFlow(0f)
     override val rms: StateFlow<Float> = _rms.asStateFlow()
+    private val _capturedFrames = MutableStateFlow(0)
+    override val capturedFrames: StateFlow<Int> = _capturedFrames.asStateFlow()
     @Volatile override var isCapturing: Boolean = false
         private set
 
@@ -41,28 +46,47 @@ class AndroidMicCapture(
             OracleConfig.MIC_SAMPLE_RATE_HZ,
             AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT
-        ).coerceAtLeast(OracleConfig.MIC_SAMPLE_RATE_HZ / 10)
+        )
+        if (minBuf <= 0) {
+            throw IllegalStateException(OracleConfig.COPY_MIC_FORMAT)
+        }
         val rec = AudioRecord(
             MediaRecorder.AudioSource.MIC,
             OracleConfig.MIC_SAMPLE_RATE_HZ,
             AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT,
-            minBuf
+            minBuf.coerceAtLeast(OracleConfig.MIC_SAMPLE_RATE_HZ / 10)
         )
         if (rec.state != AudioRecord.STATE_INITIALIZED) {
             rec.release()
-            throw IllegalStateException("Microphone unavailable")
+            throw IllegalStateException(OracleConfig.COPY_MIC_FORMAT)
         }
         recorder = rec
         buffer.reset()
+        _capturedFrames.value = 0
         isCapturing = true
         rec.startRecording()
         captureJob = scope.launch(Dispatchers.IO) {
-            val chunk = ByteArray(minBuf)
+            val chunk = ByteArray(minBuf.coerceAtLeast(OracleConfig.MIC_SAMPLE_RATE_HZ / 10))
             while (isActive && isCapturing) {
+                val framesSoFar = synchronized(buffer) { buffer.size() / 2 }
+                if (framesSoFar >= BridgeLimits.MAX_UTTERANCE_FRAMES) {
+                    isCapturing = false
+                    break
+                }
                 val read = rec.read(chunk, 0, chunk.size)
                 if (read > 0) {
-                    synchronized(buffer) { buffer.write(chunk, 0, read) }
+                    synchronized(buffer) {
+                        val remainingBytes = BridgeLimits.MAX_UTTERANCE_PCM_BYTES - buffer.size()
+                        if (remainingBytes <= 0) {
+                            isCapturing = false
+                            return@synchronized
+                        }
+                        val evenRead = read - (read % 2)
+                        val toWrite = evenRead.coerceAtMost(remainingBytes)
+                        if (toWrite > 0) buffer.write(chunk, 0, toWrite)
+                        _capturedFrames.value = buffer.size() / 2
+                    }
                     _rms.value = PcmAudio.rms(chunk.copyOf(read))
                 }
                 delay(OracleConfig.RMS_SAMPLE_MS)
@@ -83,7 +107,11 @@ class AndroidMicCapture(
         }
         recorder = null
         _rms.value = 0f
-        return synchronized(buffer) { buffer.toByteArray() }
+        return synchronized(buffer) {
+            val bytes = buffer.toByteArray()
+            if (bytes.size <= BridgeLimits.MAX_UTTERANCE_PCM_BYTES) bytes
+            else bytes.copyOf(BridgeLimits.MAX_UTTERANCE_PCM_BYTES)
+        }
     }
 
     override fun abort() {
@@ -100,6 +128,7 @@ class AndroidMicCapture(
         recorder = null
         synchronized(buffer) { buffer.reset() }
         _rms.value = 0f
+        _capturedFrames.value = 0
     }
 }
 
@@ -108,16 +137,56 @@ class AndroidSpeechPlayer : SpeechPlayer {
     override val envelope: StateFlow<Float> = _envelope.asStateFlow()
     @Volatile override var isPlaying: Boolean = false
         private set
+    @Volatile override var lastPlaybackPath: String = "none"
+        private set
     private var track: AudioTrack? = null
+    @Volatile private var muted: Boolean = false
 
-    override suspend fun play(pcm16le: ByteArray) = withContext(Dispatchers.IO) {
+    override fun setMuted(muted: Boolean) {
+        this.muted = muted
+        if (muted) {
+            track?.setVolume(0f)
+        }
+    }
+
+    override suspend fun play(audioBytes: ByteArray) = withContext(Dispatchers.IO) {
         stop()
-        if (pcm16le.isEmpty()) return@withContext
-        val minBuf = AudioTrack.getMinBufferSize(
-            OracleConfig.MIC_SAMPLE_RATE_HZ,
+        if (audioBytes.isEmpty()) return@withContext
+        val parsed = if (WavCodec.looksLikeWav(audioBytes)) {
+            WavCodec.parseReply(audioBytes)
+        } else {
+            WavParseResult.Ok(
+                format = com.oracle.wear.bridge.WavFormat(
+                    sampleRateHz = OracleConfig.MIC_SAMPLE_RATE_HZ,
+                    channels = 1,
+                    bitsPerSample = 16,
+                    audioFormatTag = 1,
+                    dataOffset = 0,
+                    dataSize = audioBytes.size,
+                    totalBytes = audioBytes.size
+                ),
+                pcm = audioBytes
+            )
+        }
+        val ok = parsed as? WavParseResult.Ok ?: return@withContext
+        var pcm = ok.pcm
+        var sampleRate = ok.format.sampleRateHz
+        lastPlaybackPath = "native_${sampleRate}hz"
+        val minBufNative = AudioTrack.getMinBufferSize(
+            sampleRate,
             AudioFormat.CHANNEL_OUT_MONO,
             AudioFormat.ENCODING_PCM_16BIT
-        ).coerceAtLeast(pcm16le.size)
+        )
+        if (minBufNative <= 0 && sampleRate != OracleConfig.MIC_SAMPLE_RATE_HZ) {
+            pcm = resamplePcm16(pcm, sampleRate, OracleConfig.MIC_SAMPLE_RATE_HZ)
+            sampleRate = OracleConfig.MIC_SAMPLE_RATE_HZ
+            lastPlaybackPath = "resampled_to_16000hz"
+        }
+        val minBuf = AudioTrack.getMinBufferSize(
+            sampleRate,
+            AudioFormat.CHANNEL_OUT_MONO,
+            AudioFormat.ENCODING_PCM_16BIT
+        ).coerceAtLeast(pcm.size.coerceAtMost(64 * 1024))
         val audioTrack = AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -127,7 +196,48 @@ class AndroidSpeechPlayer : SpeechPlayer {
             )
             .setAudioFormat(
                 AudioFormat.Builder()
-                    .setSampleRate(OracleConfig.MIC_SAMPLE_RATE_HZ)
+                    .setSampleRate(sampleRate)
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build()
+            )
+            .setBufferSizeInBytes(minBuf)
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .build()
+        if (audioTrack.state != AudioTrack.STATE_INITIALIZED &&
+            ok.format.sampleRateHz != OracleConfig.MIC_SAMPLE_RATE_HZ
+        ) {
+            audioTrack.release()
+            pcm = resamplePcm16(ok.pcm, ok.format.sampleRateHz, OracleConfig.MIC_SAMPLE_RATE_HZ)
+            sampleRate = OracleConfig.MIC_SAMPLE_RATE_HZ
+            lastPlaybackPath = "resampled_to_16000hz"
+            playPcm(pcm, sampleRate)
+            return@withContext
+        }
+        track = audioTrack
+        isPlaying = true
+        if (muted) audioTrack.setVolume(0f)
+        audioTrack.play()
+        writePcm(audioTrack, pcm, sampleRate)
+        stop()
+    }
+
+    private fun playPcm(pcm: ByteArray, sampleRate: Int) {
+        val minBuf = AudioTrack.getMinBufferSize(
+            sampleRate,
+            AudioFormat.CHANNEL_OUT_MONO,
+            AudioFormat.ENCODING_PCM_16BIT
+        ).coerceAtLeast(pcm.size.coerceAtMost(64 * 1024))
+        val audioTrack = AudioTrack.Builder()
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+            .setAudioFormat(
+                AudioFormat.Builder()
+                    .setSampleRate(sampleRate)
                     .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                     .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                     .build()
@@ -137,17 +247,22 @@ class AndroidSpeechPlayer : SpeechPlayer {
             .build()
         track = audioTrack
         isPlaying = true
+        if (muted) audioTrack.setVolume(0f)
         audioTrack.play()
+        writePcm(audioTrack, pcm, sampleRate)
+        stop()
+    }
+
+    private fun writePcm(audioTrack: AudioTrack, pcm: ByteArray, sampleRate: Int) {
         var offset = 0
-        val frame = (OracleConfig.MIC_SAMPLE_RATE_HZ * 2 * OracleConfig.RMS_SAMPLE_MS / 1000).toInt().coerceAtLeast(320)
-        while (isPlaying && offset < pcm16le.size) {
-            val end = (offset + frame).coerceAtMost(pcm16le.size)
-            val slice = pcm16le.copyOfRange(offset, end)
+        val frame = (sampleRate * 2 * OracleConfig.RMS_SAMPLE_MS / 1000).toInt().coerceAtLeast(320)
+        while (isPlaying && offset < pcm.size) {
+            val end = (offset + frame).coerceAtMost(pcm.size)
+            val slice = pcm.copyOfRange(offset, end)
             audioTrack.write(slice, 0, slice.size)
-            _envelope.value = PcmAudio.rms(slice)
+            _envelope.value = if (muted) 0f else PcmAudio.rms(slice)
             offset = end
         }
-        stop()
     }
 
     override fun stop() {
@@ -163,6 +278,32 @@ class AndroidSpeechPlayer : SpeechPlayer {
         }
         track = null
         _envelope.value = 0f
+    }
+
+    companion object {
+        fun resamplePcm16(pcm: ByteArray, fromRate: Int, toRate: Int): ByteArray {
+            if (fromRate == toRate || pcm.size < 2) return pcm
+            val inFrames = pcm.size / 2
+            val outFrames = ((inFrames.toLong() * toRate) / fromRate).toInt().coerceAtLeast(1)
+            val out = ByteArray(outFrames * 2)
+            for (i in 0 until outFrames) {
+                val src = i.toDouble() * fromRate / toRate
+                val i0 = src.toInt().coerceIn(0, inFrames - 1)
+                val i1 = (i0 + 1).coerceAtMost(inFrames - 1)
+                val frac = src - i0
+                val s0 = sampleAt(pcm, i0)
+                val s1 = sampleAt(pcm, i1)
+                val mixed = (s0 + (s1 - s0) * frac).toInt().coerceIn(-32768, 32767)
+                out[i * 2] = (mixed and 0xFF).toByte()
+                out[i * 2 + 1] = ((mixed shr 8) and 0xFF).toByte()
+            }
+            return out
+        }
+
+        private fun sampleAt(pcm: ByteArray, frame: Int): Int {
+            val i = frame * 2
+            return ((pcm[i + 1].toInt() shl 8) or (pcm[i].toInt() and 0xFF)).toShort().toInt()
+        }
     }
 }
 

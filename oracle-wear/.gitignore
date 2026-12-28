@@ -4,6 +4,8 @@
 .gradle/
 build/
 app/build/
+bridge-core/build/
+phone-fixture/build/
 local.properties
 .idea/
 *.iml

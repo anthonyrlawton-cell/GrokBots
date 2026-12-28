@@ -6,6 +6,10 @@ import com.oracle.wear.audio.PcmAudio
 import com.oracle.wear.audio.SpeechPlayer
 import com.oracle.wear.audio.SystemClockPort
 import com.oracle.wear.audio.VolumePort
+import com.oracle.wear.bridge.BridgeLimits
+import com.oracle.wear.bridge.UtteranceGuard
+import com.oracle.wear.bridge.WavCodec
+import com.oracle.wear.bridge.WavParseResult
 import com.oracle.wear.config.OracleConfig
 import com.oracle.wear.haptic.HapticCue
 import com.oracle.wear.haptic.HapticPlayer
@@ -59,6 +63,7 @@ class OracleController(
     private var volumeDismissJob: Job? = null
     private var playbackJob: Job? = null
     private var started = false
+    private val displayedReplyIds = HashSet<String>()
     val debugLog = mutableListOf<String>()
 
     val sendUtteranceCount: Int
@@ -83,6 +88,34 @@ class OracleController(
             }
         }
         workScope.launch {
+            mic.capturedFrames.collect { frames ->
+                if (_ui.value.phase == OraclePhase.LISTENING) {
+                    val capped = frames.coerceAtMost(OracleConfig.MAX_UTTERANCE_FRAMES)
+                    val remainingMs = ((OracleConfig.MAX_UTTERANCE_FRAMES - capped) * 1000L) /
+                        OracleConfig.MIC_SAMPLE_RATE_HZ
+                    val warn = remainingMs <= OracleConfig.LISTEN_WARN_REMAINING_MS && capped > 0
+                    val countdown = if (warn) {
+                        ((remainingMs + 999L) / 1000L).toInt().coerceIn(1, 3)
+                    } else {
+                        null
+                    }
+                    _ui.update {
+                        it.copy(
+                            listenFrames = capped,
+                            listenProgress = capped / OracleConfig.MAX_UTTERANCE_FRAMES.toFloat(),
+                            listenWarn = warn,
+                            listenCountdownSec = countdown
+                        )
+                    }
+                    if (capped >= OracleConfig.MAX_UTTERANCE_FRAMES) {
+                        mutex.withLock {
+                            if (_ui.value.phase == OraclePhase.LISTENING) finishListeningAndSendLocked()
+                        }
+                    }
+                }
+            }
+        }
+        workScope.launch {
             speech.envelope.collect { env ->
                 if (_ui.value.phase == OraclePhase.SPEAKING) {
                     _ui.update { it.copy(playbackEnvelope = env) }
@@ -90,6 +123,7 @@ class OracleController(
             }
         }
         if (stored != null) {
+            transport.restorePairing(stored)
             (transport as? SimulationTransport)?.restorePairing(stored)
             _ui.update {
                 it.copy(
@@ -270,6 +304,12 @@ class OracleController(
         _ui.update { it.copy(mockScenario = scenario) }
     }
 
+    var onSelectTransport: ((String) -> Unit)? = null
+
+    fun selectTransport(kind: String) {
+        onSelectTransport?.invoke(kind)
+    }
+
     fun onMicPermissionResult(granted: Boolean) {
         micPermissionGranted = granted
         if (!granted) {
@@ -372,7 +412,12 @@ class OracleController(
             mic.start()
         } catch (t: Throwable) {
             tracker.markTerminal(requestId)
-            enterErrorLocked(OracleConfig.COPY_MIC_DENIED, t.message ?: "Microphone unavailable", retryListening = true)
+            val copy = if (t.message == OracleConfig.COPY_MIC_FORMAT) {
+                OracleConfig.COPY_MIC_FORMAT
+            } else {
+                OracleConfig.COPY_MIC_DENIED
+            }
+            enterErrorLocked(copy, t.message ?: "Microphone unavailable", retryListening = true)
             return
         }
         haptics.play(HapticCue.LISTEN_START)
@@ -387,7 +432,11 @@ class OracleController(
                 reconnectedWhileError = false,
                 liveAnnouncement = "Listening",
                 liveAssertive = false,
-                micRms = 0f
+                micRms = 0f,
+                listenFrames = 0,
+                listenProgress = 0f,
+                listenWarn = false,
+                listenCountdownSec = null
             )
         }
         utteranceCapJob?.cancel()
@@ -402,12 +451,13 @@ class OracleController(
     private suspend fun finishListeningAndSendLocked() {
         utteranceCapJob?.cancel()
         val requestId = tracker.activeRequestId ?: return
-        val pcm = try {
+        val pcmRaw = try {
             mic.stop()
         } catch (_: Throwable) {
             mic.abort()
             ByteArray(0)
         }
+        val pcm = UtteranceGuard.capPcm(pcmRaw)
         haptics.play(HapticCue.LISTEN_SEND)
         if (PcmAudio.isEmptyOrSilent(pcm)) {
             tracker.markTerminal(requestId)
@@ -420,7 +470,7 @@ class OracleController(
         _ui.update {
             it.copy(
                 phase = OraclePhase.THINKING,
-                inlineText = it.transcript.ifBlank { OracleConfig.COPY_THINKING },
+                inlineText = it.transcript.ifBlank { OracleConfig.COPY_SENDING },
                 liveAnnouncement = "Thinking",
                 liveAssertive = false,
                 lastUtteranceAvailable = true,
@@ -432,7 +482,9 @@ class OracleController(
             failActiveLocked(requestId, OracleConfig.COPY_CONNECTION_LOST, OracleConfig.COPY_NOT_RESENT)
             return
         }
-        armRequestTimeout(requestId)
+        if (!transport.handlesOwnTimeouts) {
+            armRequestTimeout(requestId)
+        }
     }
 
     private suspend fun cancelListeningLocked() {
@@ -476,6 +528,10 @@ class OracleController(
             openPairConfirmLocked()
             return
         }
+        if (ui.requiresBridgeCta) {
+            openBridgeLocked()
+            return
+        }
         if (transport.connectionState.value != TransportConnectionState.CONNECTED) {
             connectLocked(userInitiated = true)
             return
@@ -507,7 +563,9 @@ class OracleController(
             failActiveLocked(requestId, OracleConfig.COPY_CONNECTION_LOST, OracleConfig.COPY_NOT_RESENT)
             return
         }
-        armRequestTimeout(requestId)
+        if (!transport.handlesOwnTimeouts) {
+            armRequestTimeout(requestId)
+        }
     }
 
     private fun armRequestTimeout(requestId: String) {
@@ -545,18 +603,23 @@ class OracleController(
             }
             when (event) {
                 is TransportEvent.PartialTranscript -> {
-                    _ui.update {
-                        it.copy(
-                            transcript = event.text,
-                            inlineText = "\"${event.text}\""
-                        )
-                    }
+                    // Milestone 2A: never display partial transcripts as recognized speech.
+                    debugLog += "partial_ignored:$id"
                 }
                 is TransportEvent.FinalTranscript -> {
+                    val trimmed = event.text.trim()
+                    if (trimmed.isEmpty()) {
+                        failActiveLocked(event.requestId, OracleConfig.COPY_EMPTY, "Tap to Talk")
+                        return
+                    }
+                    if (trimmed.length > BridgeLimits.CHAT_TEXT_MAX) {
+                        failActiveLocked(event.requestId, OracleConfig.COPY_TOO_LONG, OracleConfig.COPY_NOT_RESENT)
+                        return
+                    }
                     _ui.update {
                         it.copy(
-                            transcript = event.text,
-                            inlineText = if (it.phase == OraclePhase.THINKING) event.text else it.inlineText
+                            transcript = trimmed,
+                            inlineText = if (it.phase == OraclePhase.THINKING) trimmed else it.inlineText
                         )
                     }
                 }
@@ -568,6 +631,9 @@ class OracleController(
                 is TransportEvent.ResponseReady -> onResponseLocked(event)
                 is TransportEvent.RequestFailed -> {
                     if (event.code == FailureCode.CANCELED) return
+                    if (event.code == FailureCode.UNPAIRED_OR_REVOKED) {
+                        _ui.update { it.copy(requiresBridgeCta = true) }
+                    }
                     failActiveLocked(
                         event.requestId,
                         event.userMessage.ifBlank { OracleConfig.COPY_CONNECTION_LOST },
@@ -580,16 +646,40 @@ class OracleController(
 
     private suspend fun onResponseLocked(event: TransportEvent.ResponseReady) {
         requestTimeoutJob?.cancel()
+        if (event.reused && displayedReplyIds.contains(event.requestId)) {
+            debugLog += "reused_duplicate_ignored:${event.requestId}"
+            return
+        }
+        displayedReplyIds += event.requestId
         _ui.update {
             it.copy(
                 responseText = event.responseText,
                 lastLatencyMs = event.latencyMs,
-                inlineText = event.responseText
+                inlineText = event.responseText,
+                readyCue = event.readyCue
             )
         }
-        if (_ui.value.muted || event.audioPayload == null) {
+        val wav = event.audioPayload
+        val parsed = if (wav != null && WavCodec.looksLikeWav(wav)) WavCodec.parseReply(wav) else null
+        val playable = when {
+            wav == null -> null
+            parsed is WavParseResult.Ok -> wav
+            parsed is WavParseResult.Rejected -> null
+            else -> wav
+        }
+        if (wav != null && playable == null) {
             tracker.markTerminal(event.requestId)
-            enterReadyLocked(keepResponse = true, mutedCue = _ui.value.muted)
+            enterReadyLocked(keepResponse = true, cue = OracleConfig.COPY_VOICE_UNAVAILABLE)
+            return
+        }
+        if (_ui.value.muted || playable == null) {
+            tracker.markTerminal(event.requestId)
+            val cue = when {
+                _ui.value.muted -> OracleConfig.COPY_MUTED_TEXT
+                event.readyCue != null -> event.readyCue
+                else -> null
+            }
+            enterReadyLocked(keepResponse = true, mutedCue = _ui.value.muted, cue = cue)
             return
         }
         haptics.play(HapticCue.SPEAK_START)
@@ -603,7 +693,7 @@ class OracleController(
         playbackJob?.cancel()
         playbackJob = workScope.launch {
             try {
-                speech.play(event.audioPayload)
+                speech.play(playable)
             } finally {
                 mutex.withLock {
                     if (_ui.value.phase == OraclePhase.SPEAKING && tracker.isActive(event.requestId)) {
@@ -725,6 +815,7 @@ class OracleController(
                 inlineText = title,
                 retryGoesToListening = retryListening,
                 lastUtteranceAvailable = lastUtterance != null,
+                requiresBridgeCta = it.requiresBridgeCta,
                 liveAnnouncement = "$title. $sub",
                 liveAssertive = true,
                 activeRequestId = tracker.activeRequestId,
@@ -734,19 +825,25 @@ class OracleController(
         }
     }
 
-    private fun enterReadyLocked(keepResponse: Boolean = false, mutedCue: Boolean = false) {
+    private fun enterReadyLocked(keepResponse: Boolean = false, mutedCue: Boolean = false, cue: String? = null) {
         val response = if (keepResponse) _ui.value.responseText else _ui.value.responseText
         val inline = when {
             mutedCue && response.isNotBlank() -> response
             response.isNotBlank() && keepResponse -> response
             else -> OracleConfig.COPY_TAP_PROMPT
         }
+        val sub = cue ?: if (mutedCue) OracleConfig.COPY_MUTED_TEXT else null
         _ui.update {
             it.copy(
                 phase = OraclePhase.READY,
-                inlineText = if (mutedCue) "${response.ifBlank { inline }} · ${OracleConfig.COPY_MUTED_TEXT}" else inline,
+                inlineText = if (sub != null && response.isNotBlank()) "$response · $sub" else inline,
                 errorTitle = null,
-                errorSubLabel = if (mutedCue) OracleConfig.COPY_MUTED_TEXT else null,
+                errorSubLabel = sub,
+                requiresBridgeCta = false,
+                readyCue = sub,
+                listenCountdownSec = null,
+                listenWarn = false,
+                listenProgress = 0f,
                 liveAnnouncement = "ORACLE ready",
                 liveAssertive = false,
                 activeRequestId = null,
@@ -818,9 +915,11 @@ class OracleController(
             speech.stop()
             playbackJob?.cancel()
             tracker.markTerminal(tracker.activeRequestId)
+            speech.setMuted(true)
             _ui.update { it.copy(muted = true) }
             enterReadyLocked(keepResponse = true, mutedCue = true)
         } else {
+            speech.setMuted(muted)
             _ui.update { it.copy(muted = muted) }
         }
         haptics.play(HapticCue.LIGHT_TAP)

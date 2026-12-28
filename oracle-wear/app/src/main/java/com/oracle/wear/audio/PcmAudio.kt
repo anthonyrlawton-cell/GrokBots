@@ -1,5 +1,6 @@
 package com.oracle.wear.audio
 
+import com.oracle.wear.bridge.UtteranceGuard
 import com.oracle.wear.config.OracleConfig
 import kotlin.math.PI
 import kotlin.math.sin
@@ -22,10 +23,7 @@ object PcmAudio {
         return sqrt(sum / count).toFloat().coerceIn(0f, 1f)
     }
 
-    fun isEmptyOrSilent(pcm16le: ByteArray): Boolean {
-        if (pcm16le.size < OracleConfig.MIN_UTTERANCE_BYTES) return true
-        return rms(pcm16le) < OracleConfig.SILENCE_RMS_THRESHOLD
-    }
+    fun isEmptyOrSilent(pcm16le: ByteArray): Boolean = UtteranceGuard.isRejected(pcm16le)
 
     fun sineTone(
         durationMs: Int = OracleConfig.MOCK_SPEECH_DURATION_MS,

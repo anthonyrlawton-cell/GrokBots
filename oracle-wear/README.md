@@ -1,8 +1,8 @@
-# Project ORACLE — Wear OS Companion (Milestone 1)
+# Project ORACLE — Wear OS Companion (Milestone 2A)
 
-Mock-backed native Wear OS thin client for the original Google Pixel Watch (Gen 1). The watch captures speech only after an explicit tap, shows the ORACLE orb / transcript / short reply, and plays a short spoken response. Inference, memory, and neural voice stay off-watch.
+Mock-backed and synthetic-fixture-backed native Wear OS thin client for the original Google Pixel Watch (Gen 1). The watch captures speech only after an explicit tap, shows the ORACLE orb / transcript / short reply, and plays a short spoken response. Inference, memory, and neural voice stay off-watch.
 
-This directory is strictly isolated. Milestone 1 does not change any other project in this repository.
+This directory is strictly isolated. Milestone 2A does not change any other project in this repository. It does not pair with a live phone or PC.
 
 ## Requirements
 
@@ -23,39 +23,50 @@ The release build has **no signing config**. Gradle writes:
 
 Do not sign, publish, or distribute this artifact until physical Pixel Watch 1 testing and explicit approval.
 
-Debug install (local only):
+Debug install of the watch app:
 
 ```bash
 ./gradlew :app:assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
+Matching-ID debug phone fixture (synthetic only):
+
+```bash
+./gradlew :phone-fixture:assembleDebug
+```
+
+The fixture uses debug `applicationId` `com.oracle.wear` so a future emulator Data Layer test can share the watch debug ID. It is **not** `com.projectoracle.mobile`. Do not install it over the real phone app.
+
 ## Test
 
 ```bash
 cd oracle-wear
-./gradlew :app:testDebugUnitTest
+./gradlew testDebugUnitTest
 ```
 
-These are **simulated JVM / Robolectric tests**. They are not physical Pixel Watch 1 results and not Wear OS emulator results.
+These are **simulated JVM / Robolectric / in-process fixture tests**. They are not physical Pixel Watch 1 results and not Wear OS emulator results.
 
 ## Run on a watch or emulator
 
 1. Pair / start the Wear OS device or emulator.
 2. Install the debug APK.
 3. Launch **ORACLE**.
-4. Tap **Pair Bridge**, confirm **Pair Mock Bridge (Simulated)**.
-5. Tap **Tap to Talk**, speak, then **Stop**.
-6. Use the Bridge screen **SIMULATED QA** drawer to pick MOCK-01 through MOCK-07.
+4. Default transport is **Mock Gateway (Simulated)**. The Bridge screen can switch to **Phone Bridge Fixture (Synthetic)**.
+5. Tap **Pair Bridge**, confirm pairing.
+6. Tap **Tap to Talk**, speak, then **Stop**. Recording hard-stops at 12.0 s.
+7. Mock QA drawer still offers MOCK-01 through MOCK-07.
 
 Microphone permission is requested on the first Talk tap, never at launch.
 
 ## Architecture
 
-- UI and `OracleController` depend on `OracleTransport`. Optional simulated QA controls use `SimulationTransport`.
-- Milestone 1 binds in-process `MockOracleTransport` (zero network).
-- All `(proposal)` timings and budgets live in `OracleConfig`.
-- Pairing stores only a non-secret `pairingId` and `bridgeDisplayName`.
+- UI and `OracleController` depend on `OracleTransport`.
+- `MockOracleTransport` remains the default simulated gateway (`MOCK-01`–`MOCK-07`).
+- `PhoneBridgeOracleTransport` implements the proposed Watch ↔ Phone bridge (`oracle_phone_bridge_v1`) against a synthetic fixture.
+- Utterances are 16 kHz mono PCM16 LE WAV, max 12 s / 192,000 frames / 385,000 bytes.
+- Reply WAVs are parsed by walking chunks and played at 16 kHz or 24 kHz.
+- Pairing stores only non-secret `pairingId`, `bridgeDisplayName`, and authorized node ID. `sessionHandle` is in-memory only.
 - Failed or timed-out requests go to `error` and are never replayed automatically.
 
 See:
@@ -63,12 +74,12 @@ See:
 - `docs/oracle-transport-contract.md`
 - `docs/gateway-api-contract-checklist.md`
 - `docs/milestone-1-build-test-report.md`
+- `docs/milestone-2a-build-test-report.md`
 
 ## Known limitations
 
 - No physical Pixel Watch Gen 1 hardware run in this milestone build environment.
-- No Wear OS emulator run in this environment.
-- Production phone-bridge / laptop protocol is intentionally unimplemented.
-- Mock speech is a local PCM tone, not ORACLE neural voice.
-- RAM, battery, and cold-start numbers in the report are estimates until measured on device.
-- Wear Compose is pinned to 1.6.2 so `compileSdk` can stay 35. Wear Compose 1.7.x requires compileSdk 37, which this Pixel Watch 1 baseline does not take.
+- No Wear OS emulator or emulator-to-emulator Data Layer run in this environment.
+- Live phone/PC integration is blocked (B-1 through B-5).
+- Debug bridge mode in this VM uses an in-process synthetic fixture. Wear OS `MessageClient` / `ChannelClient` wiring is compiled in for a matching-ID fixture install.
+- Wear Compose is pinned to 1.6.2 so `compileSdk` can stay 35.

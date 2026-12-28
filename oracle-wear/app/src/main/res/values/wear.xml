@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Watch looks up oracle_phone_bridge_v1; it does not advertise itself as the phone fixture. -->
+</resources>
